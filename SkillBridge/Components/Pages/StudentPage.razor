@@ -1,0 +1,183 @@
+﻿@page "/students"
+@using SkillBridge.Models
+@using SkillBridge.Services
+@using Microsoft.AspNetCore.Components.Forms
+
+@rendermode InteractiveServer
+
+@inject StudentApiService studentService
+
+<h1>Students</h1>
+
+<h3>
+    @(isEditMode ? "Edit Student Details" : "Add New Student")
+</h3>
+
+<EditForm Model="student" OnValidSubmit="HandleSubmit">
+
+    <div style="margin-bottom:10px;">
+        <label>Name:</label>
+        <br />
+
+        <InputText @bind-Value="student.Name"
+                   placeholder="Enter Name" />
+    </div>
+
+    <div style="margin-bottom:10px;">
+        <label>Email:</label>
+        <br />
+
+        <InputText @bind-Value="student.Email"
+                   placeholder="Enter Email" />
+    </div>
+
+    <div style="margin-bottom:10px;">
+        <label>Department:</label>
+        <br />
+
+        <InputText @bind-Value="student.Department"
+                   placeholder="Enter Department" />
+    </div>
+
+    <br />
+
+    <button type="submit">
+
+        @(isEditMode
+            ? "Update Student"
+            : "Add Student")
+
+    </button>
+
+    @if (isEditMode)
+    {
+        <button type="button"
+                @onclick="CancelEdit"
+                style="margin-left:10px;">
+
+            Cancel
+
+        </button>
+    }
+
+</EditForm>
+
+<hr />
+
+@if (students == null || !students.Any())
+{
+    <p>No students found.</p>
+}
+else
+{
+    @foreach (var s in students.OrderByDescending(x => x.Id))
+    {
+        <div style="
+            border:1px solid #ccc;
+            padding:15px;
+            margin-bottom:10px;
+            border-radius:10px;">
+
+            <h3>@s.Name</h3>
+
+            <p>
+                <strong>Email:</strong>
+                @s.Email
+            </p>
+
+            <p>
+                <strong>Department:</strong>
+                @s.Department
+            </p>
+
+            <button type="button"
+                    @onclick="() => PrepareForEdit(s)"
+                    style="margin-right:5px;">
+
+                Edit
+
+            </button>
+
+            <button type="button"
+                    @onclick="() => DeleteStudent(s.Id)">
+
+                Delete
+
+            </button>
+
+        </div>
+    }
+}
+
+@code {
+
+    private Student student = new();
+
+    private List<Student> students = new();
+
+    private bool isEditMode = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudents();
+    }
+
+    private async Task LoadStudents()
+    {
+        students =
+            await studentService.GetStudents()
+            ?? new List<Student>();
+    }
+
+    async Task HandleSubmit()
+    {
+        if (isEditMode)
+        {
+            await studentService.UpdateStudent(student);
+
+            isEditMode = false;
+        }
+        else
+        {
+            await studentService.AddStudent(student);
+        }
+
+        student = new Student();
+
+        await LoadStudents();
+
+        StateHasChanged();
+    }
+
+    void PrepareForEdit(Student selectedStudent)
+    {
+        student = new Student
+        {
+            Id = selectedStudent.Id,
+
+            Name = selectedStudent.Name,
+
+            Email = selectedStudent.Email,
+
+            Department = selectedStudent.Department
+        };
+
+        isEditMode = true;
+    }
+
+    void CancelEdit()
+    {
+        student = new Student();
+
+        isEditMode = false;
+    }
+
+    async Task DeleteStudent(int id)
+    {
+        await studentService.DeleteStudent(id);
+
+        await LoadStudents();
+
+        StateHasChanged();
+    }
+}
