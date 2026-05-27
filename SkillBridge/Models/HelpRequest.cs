@@ -1,16 +1,35 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.ComponentModel.DataAnnotations;
+
 namespace SkillBridge.Models
 {
     public class HelpRequest
     {
         public int Id { get; set; }
 
-        public string LearnerName { get; set; } = null!;
+        [Required(ErrorMessage = "Learner name is required")]
+        public string LearnerName { get; set; } = string.Empty;
 
-        public string SkillRequired { get; set; } = null!;
+        [Required(ErrorMessage = "Skill is required")]
+        public string SkillRequired { get; set; } = string.Empty;
 
-        public string Message { get; set; } = null!;
+        [Required(ErrorMessage = "Message is required")]
+        public string Message { get; set; } = string.Empty;
 
-        public string Status { get; set; } = null!;
+        // Status: Pending / Accepted / Rejected / Completed
+        public string Status { get; set; } = "Pending";
+
+        // ✅ Who accepted this request
+        public int? AcceptedByStudentId { get; set; }
+        public string AcceptedByName { get; set; } = string.Empty;
+
+        // ✅ Timestamps
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime? UpdatedAt { get; set; }
+
+        // ✅ Urgency: Low / Medium / High
+        public string Urgency { get; set; } = "Medium";
+
+        // ✅ Email notification sent?
+        public bool NotificationSent { get; set; } = false;
     }
 }

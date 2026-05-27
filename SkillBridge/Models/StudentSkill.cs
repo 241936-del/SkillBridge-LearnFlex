@@ -4,10 +4,10 @@
     {
         public int StudentId { get; set; }
 
-        public Student Student { get; set; } = new();
+        public Student Student { get; set; }
 
         public int SkillId { get; set; }
 
-        public Skill Skill { get; set; } = new();
+        public Skill Skill { get; set; }
     }
 }

@@ -1,165 +1,322 @@
 ﻿@page "/students"
-@using SkillBridge.Models
-@using SkillBridge.Services
-@using Microsoft.AspNetCore.Components.Forms
-
 @rendermode InteractiveServer
 
-@inject StudentApiService studentService
+@using SkillBridge.Models
+@using SkillBridge.Data
+@using Microsoft.EntityFrameworkCore
 
-<h1>Students</h1>
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Nav
+@inject AuthService Auth
 
-<h3>
-    @(isEditMode ? "Edit Student Details" : "Add New Student")
-</h3>
-
-<EditForm Model="student" OnValidSubmit="HandleSubmit">
-
-    <div style="margin-bottom:10px;">
-        <label>Name:</label>
-        <br />
-
-        <InputText @bind-Value="student.Name"
-                   placeholder="Enter Name" />
-    </div>
-
-    <div style="margin-bottom:10px;">
-        <label>Email:</label>
-        <br />
-
-        <InputText @bind-Value="student.Email"
-                   placeholder="Enter Email" />
-    </div>
-
-    <div style="margin-bottom:10px;">
-        <label>Department:</label>
-        <br />
-
-        <InputText @bind-Value="student.Department"
-                   placeholder="Enter Department" />
-    </div>
-
-    <br />
-
-    <button type="submit">
-
-        @(isEditMode
-            ? "Update Student"
-            : "Add Student")
-
-    </button>
-
-    @if (isEditMode)
-    {
-        <button type="button"
-                @onclick="CancelEdit"
-                style="margin-left:10px;">
-
-            Cancel
-
-        </button>
-    }
-
-</EditForm>
-
-<hr />
-
-@if (students == null || !students.Any())
+@if (!Auth.IsLoggedIn)
 {
-    <p>No students found.</p>
+    <div class="empty">
+        <i class="ti ti-lock"></i>
+        <h3>Access Denied</h3>
+        <p>Redirecting to login...</p>
+    </div>
 }
 else
 {
-    @foreach (var s in students.OrderByDescending(x => x.Id))
+    <div class="page-header">
+        <h1>Students</h1>
+        <p>Manage students and assign skills.</p>
+    </div>
+
+    <!-- ── Add / Edit Form ── -->
+    <div class="card mb-4">
+        <div class="sec-header">
+            <h2>@(isEditMode ? "Edit Student" : "Add Student")</h2>
+
+            @if (isEditMode)
+            {
+                <button class="btn btn-sm btn-ghost"
+                        @onclick="CancelEdit">
+                    Cancel
+                </button>
+            }
+        </div>
+
+        <EditForm Model="student" OnValidSubmit="HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="g3">
+
+                <div class="form-group">
+                    <label class="form-label">Full Name</label>
+
+                    <div class="input-wrap">
+                        <i class="ti ti-user icon-l"></i>
+
+                        <InputText class="form-control"
+                                   @bind-Value="student.Name"
+                                   placeholder="Ali Khan" />
+                    </div>
+
+                    <ValidationMessage For="() => student.Name"
+                                       class="form-error" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Email</label>
+
+                    <div class="input-wrap">
+                        <i class="ti ti-mail icon-l"></i>
+
+                        <InputText class="form-control"
+                                   @bind-Value="student.Email"
+                                   placeholder="ali@uni.edu" />
+                    </div>
+
+                    <ValidationMessage For="() => student.Email"
+                                       class="form-error" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Department</label>
+
+                    <div class="input-wrap">
+                        <i class="ti ti-building icon-l"></i>
+
+                        <InputText class="form-control"
+                                   @bind-Value="student.Department"
+                                   placeholder="Computer Science" />
+                    </div>
+
+                    <ValidationMessage For="() => student.Department"
+                                       class="form-error" />
+                </div>
+
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                <i class="ti ti-@(isEditMode ? "device-floppy" : "user-plus")"></i>
+                @(isEditMode ? "Update Student" : "Add Student")
+            </button>
+        </EditForm>
+    </div>
+
+    @if (!string.IsNullOrEmpty(toastMsg))
     {
-        <div style="
-            border:1px solid #ccc;
-            padding:15px;
-            margin-bottom:10px;
-            border-radius:10px;">
-
-            <h3>@s.Name</h3>
-
-            <p>
-                <strong>Email:</strong>
-                @s.Email
-            </p>
-
-            <p>
-                <strong>Department:</strong>
-                @s.Department
-            </p>
-
-            <button type="button"
-                    @onclick="() => PrepareForEdit(s)"
-                    style="margin-right:5px;">
-
-                Edit
-
-            </button>
-
-            <button type="button"
-                    @onclick="() => DeleteStudent(s.Id)">
-
-                Delete
-
-            </button>
-
+        <div class="alert alert-success mb-3">
+            <i class="ti ti-circle-check"></i>
+            @toastMsg
         </div>
     }
+
+    <!-- Students -->
+    @if (!students.Any())
+    {
+        <div class="empty">
+            <i class="ti ti-users"></i>
+            <h3>No students yet</h3>
+            <p>Add the first student above.</p>
+        </div>
+    }
+    else
+    {
+        <div class="g-auto">
+
+            @foreach (var s in students)
+            {
+                var initials =
+                    string.Join("",
+                    s.Name.Split(' ')
+                    .Select(w => w[0]));
+
+                var colors = new[]
+                {
+                    "av-violet",
+                    "av-emerald",
+                    "av-sky",
+                    "av-rose",
+                    "av-teal",
+                    "av-amber"
+                };
+
+                var color =
+                    colors[Math.Abs(s.Id % colors.Length)];
+
+                <div class="card card-hover">
+
+                    <div class="flex items-center gap-3 mb-3">
+
+                        <div class="av av-md @color">
+                            @initials
+                        </div>
+
+                        <div style="flex:1">
+                            <div class="fw-7">
+                                @s.Name
+                            </div>
+
+                            <div class="text-sm text-muted">
+                                @s.Department
+                            </div>
+                        </div>
+
+                        <span class="badge @(s.Role == "Tutor"
+                                                                                      ? "badge-violet"
+                                                                                      : "badge-emerald")">
+
+                            @s.Role
+                        </span>
+
+                    </div>
+
+                    <!-- Rating -->
+                    <div class="flex items-center gap-2 mb-2">
+
+                        <div style="color:#D97706;font-size:13px">
+
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                <i class="ti @(i <= Math.Round(s.Rating)
+                                                                                                       ? "ti-star-filled"
+                                                                                                       : "ti-star")"></i>
+                        }
+
+                    </div>
+
+                    <span class="text-xs text-muted">
+                        @s.Rating.ToString("0.0")
+                        (@s.RatingCount ratings)
+                    </span>
+
+                </div>
+
+                <!-- Skills -->
+                <div class="flex gap-1 flex-wrap mb-3">
+
+                    @if (s.StudentSkills.Any())
+                    {
+                        @foreach (var ss in s.StudentSkills.Take(4))
+                        {
+                            <span class="skill-tag">
+                                @ss.Skill.SkillName
+                            </span>
+                        }
+
+                        @if (s.StudentSkills.Count > 4)
+                        {
+                            <span class="skill-tag">
+                                +@(s.StudentSkills.Count - 4)
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="text-xs text-muted">
+                            No skills assigned
+                        </span>
+                    }
+
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="flex gap-1 flex-wrap mt-2">
+
+                    <button class="btn btn-sm btn-ghost"
+                            @onclick="() => EditStudent(s)">
+                        <i class="ti ti-pencil"></i>
+                    </button>
+
+                    <button class="btn btn-sm btn-danger"
+                            @onclick="() => DeleteStudent(s.Id)">
+                        <i class="ti ti-trash"></i>
+                    </button>
+
+                </div>
+
+            </div>
+        }
+
+    </div>
+}
 }
 
 @code {
+    protected override void OnInitialized()
+    {
+        if (!Auth.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login");
+        }
+    }
 
-    private Student student = new();
+    Student student = new();
 
-    private List<Student> students = new();
+    List<Student> students = new();
 
-    private bool isEditMode = false;
+    bool isEditMode = false;
+
+    string toastMsg = "";
 
     protected override async Task OnInitializedAsync()
     {
+        // AUTH GUARD
+        if (!Auth.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
         await LoadStudents();
     }
 
-    private async Task LoadStudents()
+    async Task LoadStudents()
     {
-        students =
-            await studentService.GetStudents()
-            ?? new List<Student>();
+        using var db =
+            await DbFactory.CreateDbContextAsync();
+
+        students = await db.Students
+            .Include(s => s.StudentSkills)
+            .ThenInclude(ss => ss.Skill)
+            .OrderByDescending(s => s.Id)
+            .ToListAsync();
+
+        StateHasChanged();
     }
 
     async Task HandleSubmit()
     {
+        using var db =
+            await DbFactory.CreateDbContextAsync();
+
         if (isEditMode)
         {
-            await studentService.UpdateStudent(student);
+            db.Entry(student).State =
+                EntityState.Modified;
 
             isEditMode = false;
         }
         else
         {
-            await studentService.AddStudent(student);
+            student.Id = 0;
+
+            await db.Students.AddAsync(student);
         }
+
+        await db.SaveChangesAsync();
 
         student = new Student();
 
         await LoadStudents();
 
-        StateHasChanged();
+        ShowToast("Student saved!");
     }
 
-    void PrepareForEdit(Student selectedStudent)
+    void EditStudent(Student s)
     {
         student = new Student
         {
-            Id = selectedStudent.Id,
-
-            Name = selectedStudent.Name,
-
-            Email = selectedStudent.Email,
-
-            Department = selectedStudent.Department
+            Id = s.Id,
+            Name = s.Name,
+            Email = s.Email,
+            Department = s.Department,
+            Role = s.Role
         };
 
         isEditMode = true;
@@ -174,9 +331,33 @@ else
 
     async Task DeleteStudent(int id)
     {
-        await studentService.DeleteStudent(id);
+        using var db =
+            await DbFactory.CreateDbContextAsync();
+
+        var s =
+            await db.Students.FindAsync(id);
+
+        if (s != null)
+        {
+            db.Students.Remove(s);
+
+            await db.SaveChangesAsync();
+        }
 
         await LoadStudents();
+
+        ShowToast("Student deleted.");
+    }
+
+    async void ShowToast(string msg)
+    {
+        toastMsg = msg;
+
+        StateHasChanged();
+
+        await Task.Delay(3000);
+
+        toastMsg = "";
 
         StateHasChanged();
     }

@@ -1,0 +1,144 @@
+﻿@page "/"
+@page "/login"
+
+@layout AuthLayout
+@rendermode InteractiveServer
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<div class="auth-shell">
+
+    <!-- Left panel -->
+    <div class="auth-left">
+        <div class="auth-left-body">
+            <div class="auth-brand">
+                <div class="auth-logo"><i class="ti ti-bridge"></i></div>
+                <span class="auth-brand-name">SkillBridge</span>
+            </div>
+            <div class="auth-hero">
+                <h1 class="auth-headline">Connect.<br />Learn.<br />Grow.</h1>
+                <p class="auth-sub">
+                    Join hundreds of students sharing skills and helping each other succeed.
+                </p>
+                <div class="auth-feat">
+                    <span class="auth-feat-dot" style="background:#7C3AED"></span>
+                    Find tutors for any subject
+                </div>
+                <div class="auth-feat">
+                    <span class="auth-feat-dot" style="background:#059669"></span>
+                    Real-time chat with peers
+                </div>
+                <div class="auth-feat">
+                    <span class="auth-feat-dot" style="background:#0284C7"></span>
+                    Rate and review your sessions
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right panel -->
+    <div class="auth-right">
+        <div class="auth-box">
+
+            <h2 class="auth-title">Welcome back</h2>
+            <p class="auth-desc">Sign in to your SkillBridge account</p>
+
+            @if (!string.IsNullOrEmpty(errorMsg))
+            {
+                <div class="alert alert-danger">
+                    <i class="ti ti-alert-circle"></i> @errorMsg
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(successMsg))
+            {
+                <div class="alert alert-success">
+                    <i class="ti ti-circle-check"></i> @successMsg
+                </div>
+            }
+
+            <div class="form-group">
+                <label class="form-label">Email Address</label>
+                <div class="input-wrap">
+                    <i class="ti ti-mail icon-l"></i>
+                    <input class="form-control" type="email" placeholder="you@university.edu"
+                           @bind="email" @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <div class="input-wrap">
+                    <i class="ti ti-lock icon-l"></i>
+                    <input class="form-control" type="@(showPass ? "text" : "password")"
+                           placeholder="Enter your password"
+                           @bind="password" @bind:event="oninput"
+                           @onkeydown="OnKeyDown" />
+                    <i class="ti @(showPass ? "ti-eye-off" : "ti-eye") icon-r"
+                       @onclick="() => showPass = !showPass"></i>
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-full btn-lg"
+                    @onclick="DoLogin" disabled="@loading">
+                @if (loading)
+                {
+                    <span class="spinner"></span> <span>Signing in…</span>
+                }
+                else
+                {
+                    <i class="ti ti-login"></i> <span>Sign In</span>
+                }
+            </button>
+
+            <div class="auth-switch mt-3">
+                Don't have an account?
+                <button class="auth-link-btn" @onclick='() => Nav.NavigateTo("/register")'>
+                    Create one
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+@code {
+    string email = "", password = "", errorMsg = "", successMsg = "";
+    bool loading = false, showPass = false;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsLoggedIn)
+            Nav.NavigateTo("/dashboard");
+    }
+
+    async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await DoLogin();
+    }
+
+    async Task DoLogin()
+    {
+        errorMsg = ""; successMsg = "";
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMsg = "Please enter your email and password.";
+            return;
+        }
+        loading = true;
+        (bool ok, string msg) = await Auth.Login(email.Trim(), password);
+        loading = false;
+        if (ok)
+        {
+            successMsg = msg;
+            await Task.Delay(500);
+            Nav.NavigateTo("/dashboard");
+        }
+        else
+        {
+            errorMsg = msg;
+        }
+    }
+}

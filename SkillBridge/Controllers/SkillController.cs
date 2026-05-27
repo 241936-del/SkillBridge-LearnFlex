@@ -1,11 +1,13 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using SkillBridge.Data;
 using SkillBridge.Models;
 
 namespace SkillBridge.Controllers
 {
-    [ApiController]
     [Route("api/[controller]")]
+    [ApiController]
+
     public class SkillController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
@@ -15,9 +17,24 @@ namespace SkillBridge.Controllers
             _context = context;
         }
 
-        // CREATE SKILL
-        [HttpPost("add")]
-        public async Task<IActionResult> AddSkill(Skill skill)
+        // GET ALL SKILLS
+
+        [HttpGet]
+
+        public async Task<ActionResult<List<Skill>>>
+            GetSkills()
+        {
+            return await _context.Skills
+                .OrderByDescending(s => s.Id)
+                .ToListAsync();
+        }
+
+        // ADD SKILL
+
+        [HttpPost]
+
+        public async Task<ActionResult<Skill>>
+            AddSkill([FromBody] Skill skill)
         {
             _context.Skills.Add(skill);
 
@@ -26,53 +43,15 @@ namespace SkillBridge.Controllers
             return Ok(skill);
         }
 
-        // GET ALL SKILLS
-        [HttpGet("get")]
-        public IActionResult GetSkills()
-        {
-            var skills = _context.Skills.ToList();
-
-            return Ok(skills);
-        }
-
-        // GET SKILL BY ID
-        [HttpGet("get/{id}")]
-        public async Task<IActionResult> GetSkillById(int id)
-        {
-            var skill = await _context.Skills.FindAsync(id);
-
-            if (skill == null)
-            {
-                return NotFound();
-            }
-
-            return Ok(skill);
-        }
-
-        // UPDATE SKILL
-        [HttpPut("update/{id}")]
-        public async Task<IActionResult> UpdateSkill(int id, Skill updatedSkill)
-        {
-            var skill = await _context.Skills.FindAsync(id);
-
-            if (skill == null)
-            {
-                return NotFound();
-            }
-
-            skill.SkillName = updatedSkill.SkillName;
-            skill.Description = updatedSkill.Description;
-
-            await _context.SaveChangesAsync();
-
-            return Ok(skill);
-        }
-
         // DELETE SKILL
-        [HttpDelete("delete/{id}")]
-        public async Task<IActionResult> DeleteSkill(int id)
+
+        [HttpDelete("{id}")]
+
+        public async Task<IActionResult>
+            DeleteSkill(int id)
         {
-            var skill = await _context.Skills.FindAsync(id);
+            var skill =
+                await _context.Skills.FindAsync(id);
 
             if (skill == null)
             {
@@ -83,7 +62,7 @@ namespace SkillBridge.Controllers
 
             await _context.SaveChangesAsync();
 
-            return Ok("Skill Deleted Successfully");
+            return Ok();
         }
     }
 }

@@ -1,0 +1,95 @@
+﻿@page "/profile"
+@layout MainLayout
+@rendermode InteractiveServer
+
+@using SkillBridge.Models
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+@if (!loaded)
+{
+    <div class="empty">
+        <i class="ti ti-loader"></i>
+        <p>Loading...</p>
+    </div>
+}
+else if (Auth.CurrentUser != null)
+{
+    <div class="card-box">
+
+        <div class="d-flex align-items-center mb-4">
+
+            <img src="https://via.placeholder.com/120"
+                 class="rounded-circle me-4" />
+
+            <div>
+
+                <h2>@Auth.CurrentUser.Name</h2>
+
+                <p>@Auth.CurrentUser.Department</p>
+
+                <button class="custom-btn">
+                    Edit Profile
+                </button>
+
+            </div>
+
+        </div>
+
+        <hr />
+
+        <h4 class="mt-4 mb-3">
+            Skills
+        </h4>
+
+        <div class="d-flex gap-3 flex-wrap">
+
+            @if (skills.Any())
+            {
+                @foreach (var skill in skills)
+                {
+                    <span class="skill-badge">
+                        @skill
+                    </span>
+                }
+            }
+            else
+            {
+                <span class="text-muted">
+                    No skills added yet.
+                </span>
+            }
+
+        </div>
+
+    </div>
+}
+
+@code {
+
+    bool loaded = false;
+
+    List<string> skills = new();
+
+    protected override void OnInitialized()
+    {
+        // ✅ AUTH GUARD
+        if (!Auth.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        // Demo skills
+        skills = new List<string>
+        {
+            "C#",
+            "Blazor",
+            "SQL Server",
+            "ASP.NET"
+        };
+
+        loaded = true;
+    }
+}

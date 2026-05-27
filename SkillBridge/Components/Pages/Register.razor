@@ -1,0 +1,209 @@
+﻿@page "/register"
+@layout AuthLayout
+@rendermode InteractiveServer
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+@using SkillBridge.Models
+<div class="auth-shell">
+
+    <!-- Left panel -->
+    <div class="auth-left">
+        <div class="auth-left-body">
+            <div class="auth-brand">
+                <div class="auth-logo"><i class="ti ti-bridge"></i></div>
+                <span class="auth-brand-name">SkillBridge</span>
+            </div>
+            <div class="auth-hero">
+                <h1 class="auth-headline">Start your journey today.</h1>
+                <p class="auth-sub">
+                    Register as a Tutor to share your expertise, or as a Learner to get help from skilled peers.
+                </p>
+                <div class="auth-feat">
+                    <span class="auth-feat-dot" style="background:#7C3AED"></span>
+                    <strong style="color:#fff">Tutor</strong>&nbsp;— Offer skills, accept requests
+                </div>
+                <div class="auth-feat">
+                    <span class="auth-feat-dot" style="background:#059669"></span>
+                    <strong style="color:#fff">Learner</strong>&nbsp;— Request help, find the right peer
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right panel -->
+    <div class="auth-right">
+        <div class="auth-box">
+
+            <h2 class="auth-title">Create account</h2>
+            <p class="auth-desc">Join the SkillBridge community</p>
+
+            @if (!string.IsNullOrEmpty(errorMsg))
+            {
+                <div class="alert alert-danger">
+                    <i class="ti ti-alert-circle"></i> @errorMsg
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(successMsg))
+            {
+                <div class="alert alert-success">
+                    <i class="ti ti-circle-check"></i> @successMsg
+                </div>
+            }
+
+            <!-- Role selection -->
+            <div class="form-group">
+                <label class="form-label">I want to join as</label>
+                <div class="role-grid">
+                    <div class="role-card @(role == "Tutor" ? "selected" : "")"
+                         @onclick='() => role = "Tutor"'>
+                        <div class="role-card-icon" style="background:#EDE9FE;color:#7C3AED">
+                            <i class="ti ti-school"></i>
+                        </div>
+                        <strong>Tutor</strong>
+                        <span>Share my skills</span>
+                        @if (role == "Tutor")
+                        {
+                            <i class="ti ti-circle-check role-check"></i>
+                        }
+                    </div>
+                    <div class="role-card @(role == "Learner" ? "selected" : "")"
+                         @onclick='() => role = "Learner"'>
+                        <div class="role-card-icon" style="background:#D1FAE5;color:#059669">
+                            <i class="ti ti-book"></i>
+                        </div>
+                        <strong>Learner</strong>
+                        <span>Find help</span>
+                        @if (role == "Learner")
+                        {
+                            <i class="ti ti-circle-check role-check"></i>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Full Name</label>
+                <div class="input-wrap">
+                    <i class="ti ti-user icon-l"></i>
+                    <input class="form-control" placeholder="Ali Khan"
+                           @bind="name" @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Email Address</label>
+                <div class="input-wrap">
+                    <i class="ti ti-mail icon-l"></i>
+                    <input class="form-control" type="email" placeholder="you@university.edu"
+                           @bind="email" @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Department</label>
+                <div class="input-wrap">
+                    <i class="ti ti-building icon-l"></i>
+                    <input class="form-control" placeholder="Computer Science"
+                           @bind="department" @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <div class="input-wrap">
+                    <i class="ti ti-lock icon-l"></i>
+                    <input class="form-control" type="@(showPass ? "text" : "password")"
+                           placeholder="At least 6 characters"
+                           @bind="password" @bind:event="oninput" />
+                    <i class="ti @(showPass ? "ti-eye-off" : "ti-eye") icon-r"
+                       @onclick="() => showPass = !showPass"></i>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Confirm Password</label>
+                <div class="input-wrap">
+                    <i class="ti ti-lock-check icon-l"></i>
+                    <input class="form-control" type="password" placeholder="Repeat password"
+                           @bind="confirmPassword" @bind:event="oninput" />
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-full btn-lg"
+                    @onclick="DoRegister" disabled="@loading">
+                @if (loading)
+                {
+                    <span class="spinner"></span> <span>Creating account…</span>
+                }
+                else
+                {
+                    <i class="ti ti-user-plus"></i> <span>Create Account</span>
+                }
+            </button>
+
+            <div class="auth-switch mt-3">
+                Already have an account?
+                <button class="auth-link-btn" @onclick='() => Nav.NavigateTo("/login")'>
+                    Sign in
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+@code {
+    string name = "", email = "", department = "", password = "", confirmPassword = "";
+    string role = "Learner", errorMsg = "", successMsg = "";
+    bool loading = false, showPass = false;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsLoggedIn)
+            Nav.NavigateTo("/dashboard");
+    }
+
+    async Task DoRegister()
+    {
+        errorMsg = ""; successMsg = "";
+
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(department) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMsg = "All fields are required.";
+            return;
+        }
+
+        if (password != confirmPassword)
+        {
+            errorMsg = "Passwords do not match.";
+            return;
+        }
+
+        loading = true;
+        Student student = new Student
+        {
+            Name = name,
+            Email = email,
+            Department = department,
+            Role = role
+        };
+
+        (bool ok, string msg) =
+            await Auth.Register(student, password);
+        loading = false;
+
+        if (ok)
+        {
+            successMsg = "Account created! Redirecting to login…";
+            await Task.Delay(1200);
+            Nav.NavigateTo("/login");
+        }
+        else
+        {
+            errorMsg = msg;
+        }
+    }
+}

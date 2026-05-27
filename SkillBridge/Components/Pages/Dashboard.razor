@@ -1,0 +1,319 @@
+﻿@page "/dashboard"
+@rendermode InteractiveServer
+
+@using SkillBridge.Data
+@using SkillBridge.Models
+@using Microsoft.EntityFrameworkCore
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <h1>
+        @if (Auth.IsLoggedIn && Auth.CurrentUser != null)
+        {
+            <text>Welcome back, @Auth.CurrentUser.Name 👋</text>
+        }
+        else
+        {
+            <text>Dashboard</text>
+        }
+    </h1>
+
+    <p>Here's what's happening on SkillBridge today.</p>
+</div>
+
+<!-- ───────── Stats ───────── -->
+<div class="g4 mb-5">
+
+    <div class="stat-card bg-violet">
+        <i class="ti ti-users stat-icon"></i>
+        <div class="stat-val">@studentCount</div>
+        <div class="stat-lbl">Total Students</div>
+        <div class="stat-sub">Registered learners & tutors</div>
+    </div>
+
+    <div class="stat-card bg-emerald">
+        <i class="ti ti-certificate stat-icon"></i>
+        <div class="stat-val">@skillCount</div>
+        <div class="stat-lbl">Skills Available</div>
+        <div class="stat-sub">Across all departments</div>
+    </div>
+
+    <div class="stat-card bg-sky">
+        <i class="ti ti-help-circle stat-icon"></i>
+        <div class="stat-val">@requestCount</div>
+        <div class="stat-lbl">Help Requests</div>
+        <div class="stat-sub">@pendingCount pending · @completedCount done</div>
+    </div>
+
+    <div class="stat-card bg-orange">
+        <i class="ti ti-star stat-icon"></i>
+        <div class="stat-val">@ratingCount</div>
+        <div class="stat-lbl">Ratings Given</div>
+        <div class="stat-sub">Average: @avgRating ⭐</div>
+    </div>
+
+</div>
+
+<!-- ───────── Recent Requests ───────── -->
+<div class="sec-header mb-3">
+    <h2>Recent Help Requests</h2>
+
+    <a href="/requests" class="btn btn-sm btn-secondary">
+        View all
+    </a>
+</div>
+
+@if (recentRequests.Any())
+{
+    <div class="table-wrap mb-5">
+        <table class="sb-table">
+            <thead>
+                <tr>
+                    <th>Learner</th>
+                    <th>Skill Needed</th>
+                    <th>Urgency</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var r in recentRequests)
+                {
+                    <tr>
+                        <td>
+                            <strong>@r.LearnerName</strong>
+                        </td>
+
+                        <td>
+                            <span class="skill-tag">
+                                <i class="ti ti-code"></i>
+                                @r.SkillRequired
+                            </span>
+                        </td>
+
+                        <td>
+                            <span class="badge @UrgencyBadge(r.Urgency)">
+                                @r.Urgency
+                            </span>
+                        </td>
+
+                        <td>
+                            <span class="badge @StatusBadge(r.Status)">
+                                @r.Status
+                            </span>
+                        </td>
+
+                        <td class="text-muted text-sm">
+                            @r.CreatedAt.ToString("dd MMM")
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <div class="empty mb-5">
+        <i class="ti ti-help-circle"></i>
+
+        <h3>No requests yet</h3>
+
+        <p>Help requests will appear here.</p>
+    </div>
+}
+
+<!-- ───────── Recommended Tutors ───────── -->
+<div class="sec-header mb-3">
+    <h2>Top Recommended Tutors</h2>
+
+    <a href="/students" class="btn btn-sm btn-secondary">
+        All students
+    </a>
+</div>
+
+@if (recommendations.Any())
+{
+    <div class="g-auto">
+
+        @foreach (var s in recommendations)
+        {
+            var initials = string.Join("", s.Name.Split(' ').Select(w => w[0]));
+
+            var colors = new[]
+            {
+                "av-violet",
+                "av-emerald",
+                "av-sky",
+                "av-rose",
+                "av-teal",
+                "av-amber"
+            };
+
+            var color = colors[Math.Abs(s.Id % colors.Length)];
+
+            <div class="card card-hover"
+                 style="cursor:pointer"
+                 @onclick='() => Nav.NavigateTo($"/students/{s.Id}")'>
+
+                <div class="flex items-center gap-3 mb-3">
+
+                    <div class="av av-md @color">
+                        @initials
+                    </div>
+
+                    <div>
+                        <div class="fw-7">@s.Name</div>
+
+                        <div class="text-sm text-muted">
+                            @s.Department
+                        </div>
+                    </div>
+
+                </div>
+
+                @if (s.StudentSkills.Any())
+                {
+                    <div class="flex gap-1 flex-wrap mb-3">
+
+                        @foreach (var ss in s.StudentSkills.Take(3))
+                        {
+                            <span class="skill-tag">
+                                @ss.Skill.SkillName
+                            </span>
+                        }
+
+                        @if (s.StudentSkills.Count > 3)
+                        {
+                            <span class="skill-tag">
+                                +@(s.StudentSkills.Count - 3)
+                            </span>
+                        }
+
+                    </div>
+                }
+
+                <div class="flex items-center gap-2">
+
+                    <div style="color:#D97706">
+
+                        @for (int i = 1; i <= 5; i++)
+                        {
+                            <i class="ti @(i <= Math.Round(s.Rating)
+                                                                                           ? "ti-star-filled"
+                                                                                           : "ti-star")"></i>
+                    }
+
+                </div>
+
+                <span class="text-sm text-muted">
+                    @s.Rating.ToString("0.0")
+                    (@s.RatingCount)
+                </span>
+
+            </div>
+
+        </div>
+    }
+
+</div>
+}
+else
+{
+    <div class="empty">
+        <i class="ti ti-users"></i>
+
+        <h3>No tutors found</h3>
+
+        <p>Register students with skills to see recommendations.</p>
+    </div>
+}
+
+@code {
+
+    int studentCount;
+    int skillCount;
+    int requestCount;
+    int ratingCount;
+    int pendingCount;
+    int completedCount;
+
+    double avgRating;
+
+    List<HelpRequest> recentRequests = new();
+    List<Student> recommendations = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // ✅ AUTH GUARD
+        if (!Auth.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        studentCount = await db.Students.CountAsync();
+
+        skillCount = await db.Skills.CountAsync();
+
+        requestCount = await db.HelpRequests.CountAsync();
+
+        pendingCount = await db.HelpRequests
+            .CountAsync(r => r.Status == "Pending");
+
+        completedCount = await db.HelpRequests
+            .CountAsync(r => r.Status == "Completed");
+
+        ratingCount = await db.Ratings.CountAsync();
+
+        avgRating = ratingCount > 0
+            ? Math.Round(await db.Ratings.AverageAsync(r => r.Stars), 1)
+            : 0;
+
+        recentRequests = await db.HelpRequests
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(5)
+            .ToListAsync();
+
+        recommendations = await db.Students
+            .Where(s => s.Role == "Tutor")
+            .Include(s => s.StudentSkills)
+            .ThenInclude(ss => ss.Skill)
+            .OrderByDescending(s => s.Rating)
+            .ThenByDescending(s => s.StudentSkills.Count)
+            .Take(6)
+            .ToListAsync();
+
+        if (!recommendations.Any())
+        {
+            recommendations = await db.Students
+                .Include(s => s.StudentSkills)
+                .ThenInclude(ss => ss.Skill)
+                .OrderByDescending(s => s.Rating)
+                .Take(6)
+                .ToListAsync();
+        }
+    }
+
+    string StatusBadge(string status) => status switch
+    {
+        "Accepted" => "badge-emerald",
+        "Rejected" => "badge-rose",
+        "Completed" => "badge-sky",
+        "In Progress" => "badge-amber",
+        _ => "badge-orange"
+    };
+
+    string UrgencyBadge(string urgency) => urgency switch
+    {
+        "High" => "badge-rose",
+        "Medium" => "badge-amber",
+        _ => "badge-neutral"
+    };
+}

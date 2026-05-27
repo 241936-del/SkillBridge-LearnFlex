@@ -1,0 +1,101 @@
+﻿@page "/search"
+
+@using SkillBridge.Data
+@using SkillBridge.Models
+@using Microsoft.EntityFrameworkCore
+
+@inject ApplicationDbContext db
+
+<h1>Search Students By Skill</h1>
+
+<br />
+
+<input class="form-control"
+       placeholder="Enter skill name..."
+       @bind="searchText" />
+
+<br />
+
+<button class="btn btn-primary"
+        @onclick="SearchStudents">
+
+    Search
+
+</button>
+
+<hr />
+
+@if (students.Any())
+{
+    <table class="table table-bordered">
+
+        <thead>
+
+            <tr>
+
+                <th>Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Skills</th>
+
+            </tr>
+
+        </thead>
+
+        <tbody>
+
+            @foreach (var student in students)
+            {
+                <tr>
+
+                    <td>@student.Name</td>
+
+                    <td>@student.Email</td>
+
+                    <td>@student.Department</td>
+
+                    <td>
+
+                        @string.Join(", ",
+                            student.StudentSkills
+                            .Select(ss => ss.Skill.SkillName))
+
+                    </td>
+
+                </tr>
+            }
+
+        </tbody>
+
+    </table>
+}
+else if (searched)
+{
+    <p>No matching students found.</p>
+}
+
+@code {
+
+    string searchText = "";
+
+    bool searched = false;
+
+    List<Student> students = new();
+
+    async Task SearchStudents()
+    {
+        searched = true;
+
+        students = await db.Students
+
+            .Include(s => s.StudentSkills)
+
+            .ThenInclude(ss => ss.Skill)
+
+            .Where(s => s.StudentSkills
+            .Any(ss => ss.Skill.SkillName
+            .Contains(searchText)))
+
+            .ToListAsync();
+    }
+}

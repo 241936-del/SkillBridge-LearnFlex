@@ -1,23 +1,200 @@
 ﻿@inherits LayoutComponentBase
+@inject AuthService Auth
+@inject NavigationManager Nav
+@implements IDisposable
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
+<div class="sb-shell">
+
+    <!-- ══ SIDEBAR ══ -->
+    <aside class="sb-sidebar @(sidebarOpen ? "open" : "")">
+        <div class="sb-sidebar-inner">
+
+            <!-- Logo -->
+            <div class="sb-logo">
+                <div class="sb-logo-icon"><i class="ti ti-bridge"></i></div>
+                <div>
+                    <span class="sb-logo-name">SkillBridge</span>
+                    <span class="sb-logo-sub">Peer Learning</span>
+                </div>
+            </div>
+
+            <!-- Nav -->
+            <nav class="sb-nav">
+                <span class="sb-nav-section">Main</span>
+
+                <a class="sb-link @IsActive("/")" href="/dashboard">
+                    <i class="ti ti-layout-dashboard"></i> Dashboard
+                </a>
+                <a class="sb-link @IsActive("/students")" href="/students">
+                    <i class="ti ti-users"></i> Students
+                </a>
+                <a class="sb-link @IsActive("/skills")" href="/skills">
+                    <i class="ti ti-certificate"></i> Skills
+                </a>
+                <a class="sb-link @IsActive("/search")" href="/search">
+                    <i class="ti ti-search"></i> Search
+                </a>
+
+                <span class="sb-nav-section">Activity</span>
+
+                <a class="sb-link @IsActive("/requests")" href="/requests">
+                    <i class="ti ti-help-circle"></i> Requests
+                    @if (pendingCount > 0)
+                    {
+                        <span class="sb-link-badge">@pendingCount</span>
+                    }
+                </a>
+                <a class="sb-link @IsActive("/chat")" href="/chat">
+                    <i class="ti ti-message-circle"></i> Chat
+                </a>
+
+                @if (Auth.IsLoggedIn)
+                {
+                    <span class="sb-nav-section">Account</span>
+                    <a class="sb-link @IsActive("/profile")" href="/profile">
+                        <i class="ti ti-user-circle"></i> Profile
+                    </a>
+                }
+            </nav>
+
+            <!-- Footer user card -->
+            <div class="sb-sidebar-foot">
+                @if (Auth.IsLoggedIn && Auth.CurrentUser != null)
+                {
+                    <div class="sb-user">
+                        <div class="sb-user-av">@Auth.CurrentUser.Name[0]</div>
+                        <div style="flex:1;min-width:0">
+                            <span class="sb-user-name">@Auth.CurrentUser.Name</span>
+                            <span class="sb-user-role">@Auth.CurrentUser.Role</span>
+                        </div>
+                        <button class="sb-logout" title="Logout" @onclick="Logout">
+                            <i class="ti ti-logout"></i>
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <a href="/login" class="btn btn-primary btn-full">
+                        <i class="ti ti-login"></i> Sign In
+                    </a>
+                }
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- ══ MAIN ══ -->
+    <div class="sb-main">
+
+        <!-- Topbar -->
+        <header class="sb-topbar">
+            <button class="sb-topbar-toggle" @onclick="ToggleSidebar">
+                <i class="ti ti-menu-2"></i>
+            </button>
+
+            <span class="sb-topbar-title">@pageTitle</span>
+
+            <div class="sb-topbar-right">
+                <div class="sb-search">
+                    <i class="ti ti-search"></i>
+                    <input placeholder="Quick search…" @oninput="OnSearch" />
+                </div>
+
+                @if (Auth.IsLoggedIn && Auth.CurrentUser != null)
+                {
+                    <div class="sb-topbar-av" title="@Auth.CurrentUser.Name"
+                         @onclick='() => Nav.NavigateTo("/profile")'>
+                        @Auth.CurrentUser.Name[0]
+                    </div>
+                }
+                else
+                {
+                    <a href="/login" class="btn btn-sm btn-primary">Login</a>
+                }
+            </div>
+        </header>
+
+        <!-- Page body -->
+        <main class="page-wrap">
+            @Body
+        </main>
+
     </div>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
-
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
 </div>
 
-<div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
-</div>
+@code {
+    bool sidebarOpen = false;
+    int pendingCount = 0;
+    string pageTitle = "SkillBridge";
+
+    protected override void OnInitialized()
+    {
+        Auth.OnAuthStateChanged += StateHasChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        UpdateTitle(Nav.Uri);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPendingCount();
+    }
+
+    void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateTitle(e.Location);
+        sidebarOpen = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    void UpdateTitle(string url)
+    {
+        pageTitle = url switch
+        {
+            var u when u.Contains("/students") => "Students",
+            var u when u.Contains("/skills") => "Skills",
+            var u when u.Contains("/search") => "Search",
+            var u when u.Contains("/requests") => "Help Requests",
+            var u when u.Contains("/chat") => "Chat",
+            var u when u.Contains("/profile") => "Profile",
+            _ => "Dashboard"
+        };
+    }
+
+    async Task LoadPendingCount()
+    {
+        // We inject DbFactory here only for the badge count
+        // lightweight — no cascade needed
+        pendingCount = 0; // will be updated by Requests page events
+    }
+
+    void ToggleSidebar() => sidebarOpen = !sidebarOpen;
+
+    void OnSearch(ChangeEventArgs e)
+    {
+        var q = e.Value?.ToString()?.Trim();
+        if (!string.IsNullOrEmpty(q))
+            Nav.NavigateTo($"/search?q={Uri.EscapeDataString(q)}");
+    }
+
+    async Task Logout()
+    {
+        Auth.Logout();
+        Nav.NavigateTo("/login");
+        await Task.CompletedTask;
+    }
+
+    string IsActive(string path)
+    {
+        var cur = new Uri(Nav.Uri).AbsolutePath;
+        if (path == "/" && (cur == "/" || cur == "/dashboard")) return "active";
+        if (path != "/" && cur.StartsWith(path)) return "active";
+        return "";
+    }
+
+    public void Dispose()
+    {
+        Auth.OnAuthStateChanged -= StateHasChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

@@ -1,0 +1,312 @@
+﻿@page "/chat"
+@rendermode InteractiveServer
+
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.EntityFrameworkCore
+@using SkillBridge.Models
+@using SkillBridge.Data
+@using SkillBridge.Services
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+@implements IAsyncDisposable
+
+<div class="chat-shell">
+
+    <!-- LEFT SIDE -->
+    <div class="chat-contacts">
+
+        <div class="cc-head">
+            <h3>Messages</h3>
+            <span>@students.Count</span>
+        </div>
+
+        <input class="form-control"
+               placeholder="Search students..."
+               @bind="searchTerm"
+               @bind:event="oninput" />
+
+        <hr />
+
+        @foreach (var s in FilteredStudents)
+        {
+            bool active = selectedStudent?.Id == s.Id;
+
+            <div class="cc-item @(active ? "active" : "")"
+                 @onclick="() => SelectStudent(s)">
+
+                <strong>@s.Name</strong>
+                <br />
+                <small>@s.Department</small>
+
+            </div>
+        }
+
+    </div>
+
+    <!-- RIGHT SIDE -->
+    <div class="chat-main">
+
+        @if (selectedStudent == null)
+        {
+            <div style="padding:40px">
+                <h3>Select a student to start chatting</h3>
+            </div>
+        }
+        else
+        {
+            <!-- HEADER -->
+            <div class="cw-head">
+
+                <h3>@selectedStudent.Name</h3>
+
+                @if (!string.IsNullOrEmpty(typingUser))
+                {
+                    <small>@typingUser is typing...</small>
+                }
+
+            </div>
+
+            <!-- MESSAGES -->
+            <div class="cw-msgs">
+
+                @foreach (var m in messages)
+                {
+                    bool isMe = m.SenderName == MyName;
+
+                    <div class="msg-row @(isMe ? "msg-right" : "")">
+
+                        <div class="msg-bubble @(isMe ? "bubble-me" : "bubble-them")">
+
+                            <strong>@m.SenderName</strong>
+
+                            <br />
+
+                            @m.Message
+
+                            <br />
+
+                            <small>
+                                @m.SentAt.ToString("hh:mm tt")
+                            </small>
+
+                        </div>
+
+                    </div>
+                }
+
+            </div>
+
+            <!-- INPUT -->
+            <div class="cw-input-bar">
+
+                <input class="form-control"
+                       placeholder="Type message..."
+                       value="@messageText"
+                       @oninput="HandleTyping"
+                       @onkeydown="OnKeyDown" />
+
+                <button class="btn btn-primary"
+                        @onclick="SendMessage">
+                    Send
+                </button>
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (!Auth.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login");
+        }
+    }
+    private HubConnection? hubConnection;
+
+    private List<ChatMessage> messages = new();
+
+    private List<Student> students = new();
+
+    private Student? selectedStudent;
+
+    private string messageText = "";
+
+    private string searchTerm = "";
+
+    private string typingUser = "";
+
+    private System.Timers.Timer? typingTimer;
+
+    string MyName => Auth.CurrentUser?.Name ?? "Student";
+
+    List<Student> FilteredStudents =>
+        string.IsNullOrWhiteSpace(searchTerm)
+        ? students
+        : students.Where(s =>
+            s.Name.Contains(searchTerm,
+            StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    string RoomId(Student other)
+    {
+        return string.Join("_",
+            new[] { MyName, other.Name }
+            .OrderBy(x => x)
+            .Select(x => x.Replace(" ", "")));
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudents();
+
+        await ConnectHub();
+    }
+
+    async Task LoadStudents()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        students = await db.Students
+            .Where(s => s.Name != MyName)
+            .OrderBy(s => s.Name)
+            .ToListAsync();
+    }
+
+    async Task ConnectHub()
+    {
+        hubConnection = new HubConnectionBuilder()
+            .WithUrl(Nav.ToAbsoluteUri("/chathub"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        // RECEIVE MESSAGE
+
+        hubConnection.On<string, string, string>(
+            "ReceiveMessage",
+            async (sender, message, time) =>
+            {
+                messages.Add(new ChatMessage
+                {
+                    SenderName = sender,
+                    Message = message,
+                    SentAt = DateTime.Parse(time)
+                });
+
+                await InvokeAsync(StateHasChanged);
+            });
+
+        // TYPING
+
+        hubConnection.On<string>("UserTyping",
+            async (user) =>
+            {
+                typingUser = user;
+
+                await InvokeAsync(StateHasChanged);
+
+                typingTimer?.Stop();
+
+                typingTimer = new System.Timers.Timer(2000);
+
+                typingTimer.Elapsed += async (_, _) =>
+                {
+                    typingUser = "";
+
+                    await InvokeAsync(StateHasChanged);
+
+                    typingTimer?.Stop();
+                };
+
+                typingTimer.Start();
+            });
+
+        await hubConnection.StartAsync();
+    }
+
+    async Task SelectStudent(Student s)
+    {
+        selectedStudent = s;
+
+        messages.Clear();
+
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        var roomId = RoomId(s);
+
+        messages = await db.ChatMessages
+            .Where(m => m.RoomId == roomId)
+            .OrderBy(m => m.SentAt)
+            .ToListAsync();
+
+        if (hubConnection != null)
+        {
+            await hubConnection.SendAsync("JoinRoom", roomId);
+        }
+
+        StateHasChanged();
+    }
+
+    async Task SendMessage()
+    {
+        if (selectedStudent == null)
+            return;
+
+        if (hubConnection == null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(messageText))
+            return;
+
+        await hubConnection.SendAsync(
+            "SendMessage",
+            RoomId(selectedStudent),
+            MyName,
+            selectedStudent.Name,
+            messageText);
+
+        messageText = "";
+    }
+
+    async Task HandleTyping(ChangeEventArgs e)
+    {
+        messageText = e.Value?.ToString() ?? "";
+
+        if (selectedStudent != null &&
+            hubConnection != null)
+        {
+            await hubConnection.SendAsync(
+                "Typing",
+                RoomId(selectedStudent),
+                MyName);
+        }
+    }
+
+    async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendMessage();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (typingTimer != null)
+        {
+            typingTimer.Dispose();
+        }
+
+        if (hubConnection != null)
+        {
+            await hubConnection.DisposeAsync();
+        }
+    }
+}
