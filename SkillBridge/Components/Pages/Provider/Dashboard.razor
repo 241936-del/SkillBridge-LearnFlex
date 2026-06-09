@@ -1,0 +1,177 @@
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+@if (!Auth.IsLoggedIn)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading your dashboard…
+    </div>
+}
+else
+{
+    <div class="dashboard-page">
+        <div class="page-header mb-4">
+            <h1 class="page-title">Welcome back, @Auth.CurrentUser!.Name 👋</h1>
+            <p class="page-sub">Here's your tutoring overview for today.</p>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-card bg-violet">
+                <i class="ti ti-users stat-icon"></i>
+                <div class="stat-val">@studentsHelped</div>
+                <div class="stat-lbl">Students Helped</div>
+                <div class="stat-sub">Accepted requests</div>
+            </div>
+            <div class="stat-card bg-orange">
+                <i class="ti ti-ticket stat-icon"></i>
+                <div class="stat-val">@openTickets</div>
+                <div class="stat-lbl">Open Tickets</div>
+                <div class="stat-sub">@pendingTickets awaiting reply</div>
+            </div>
+            <div class="stat-card bg-sky">
+                <i class="ti ti-star stat-icon"></i>
+                <div class="stat-val">@(avgRating > 0 ? avgRating.ToString("0.0") : "—")</div>
+                <div class="stat-lbl">Average Rating</div>
+                <div class="stat-sub">From @ratingCount review@(ratingCount == 1 ? "" : "s")</div>
+            </div>
+            <div class="stat-card bg-emerald">
+                <i class="ti ti-circle-check stat-icon"></i>
+                <div class="stat-val">@completedSessions</div>
+                <div class="stat-lbl">Completed Sessions</div>
+                <div class="stat-sub">All time</div>
+            </div>
+        </div>
+        <div class="quick-actions mt-4">
+            <h5 class="section-title">Quick Actions</h5>
+            <div class="action-row">
+                <a href="/provider/tickettracker" class="action-btn">
+                    <i class="ti ti-ticket"></i> View Tickets
+                </a>
+                <a href="/provider/sessions" class="action-btn action-btn-outline">
+                    <i class="ti ti-calendar"></i> My Sessions
+                </a>
+                <a href="/provider/skillsmanager" class="action-btn action-btn-outline">
+                    <i class="ti ti-plus"></i> Add Skill
+                </a>
+                <a href="/provider/analytics" class="action-btn action-btn-outline">
+                    <i class="ti ti-chart-bar"></i> Analytics
+                </a>
+            </div>
+        </div>
+        <div class="activity-section mt-4">
+            <h5 class="section-title">Recent Tickets Assigned to You</h5>
+            @if (recentTickets.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-inbox"></i>
+                    <p>No tickets yet. Check back when learners submit requests matching your skills.</p>
+                </div>
+            }
+            else
+            {
+                <div class="activity-list">
+                    @foreach (var r in recentTickets)
+                    {
+                        <div class="activity-item">
+                            <div class="activity-icon @StatusColor(r.Status)">
+                                <i class="ti @StatusIcon(r.Status)"></i>
+                            </div>
+                            <div class="activity-body">
+                                <span class="activity-title">
+                                    <strong>@r.LearnerName</strong> — @r.SkillRequired
+                                    <span class="text-muted small ms-1">(@r.Message)</span>
+                                </span>
+                                <span class="activity-time">@TimeAgo(r.CreatedAt) · Urgency: @r.Urgency</span>
+                            </div>
+                            <span class="badge @BadgeClass(r.Status)">@r.Status</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+@code {
+    int studentsHelped, openTickets, pendingTickets, completedSessions, ratingCount;
+    double avgRating;
+    List<HelpRequest> recentTickets = new();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var result = await SessionStorage.GetAsync<int>("userId");
+                if (result.Success && result.Value > 0)
+                {
+                    bool restored = await Auth.TryRestoreSession(result.Value);
+                    if (!restored) { Nav.NavigateTo("/login"); return; }
+                    if (Auth.CurrentUser?.Role != "Tutor") { Nav.NavigateTo("/learner/dashboard"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+        else if (Auth.CurrentUser?.Role != "Tutor")
+        {
+            Nav.NavigateTo("/learner/dashboard"); return;
+        }
+        await LoadDashboardData();
+        StateHasChanged();
+    }
+    async Task LoadDashboardData()
+    {
+        var studentId = Auth.CurrentUser!.Id;
+        using var db = await DbFactory.CreateDbContextAsync();
+        // Tickets this tutor accepted
+        var myTickets = await db.HelpRequests
+            .Where(r => r.AcceptedByStudentId == studentId)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+        studentsHelped = myTickets.Select(r => r.LearnerName).Distinct().Count();
+        openTickets = myTickets.Count(r => r.Status == "Accepted");
+        pendingTickets = myTickets.Count(r => r.Status == "Pending");
+        completedSessions = myTickets.Count(r => r.Status == "Completed");
+        recentTickets = myTickets.Take(5).ToList();
+        // Ratings received
+        var ratings = await db.Ratings
+            .Where(r => r.RatedStudentId == studentId)
+            .ToListAsync();
+        ratingCount = ratings.Count;
+        avgRating = ratings.Count > 0 ? ratings.Average(r => r.Stars) : 0;
+    }
+    string StatusColor(string s) => s switch
+    {
+        "Completed" => "bg-emerald",
+        "Accepted" => "bg-sky",
+        "Rejected" => "bg-red",
+        _ => "bg-orange"
+    };
+    string StatusIcon(string s) => s switch
+    {
+        "Completed" => "ti-circle-check",
+        "Accepted" => "ti-user-check",
+        "Rejected" => "ti-x",
+        _ => "ti-ticket"
+    };
+    string BadgeClass(string s) => s switch
+    {
+        "Completed" => "badge badge-done",
+        "Accepted" => "badge badge-active",
+        "Rejected" => "badge badge-rejected",
+        _ => "badge badge-pending"
+    };
+    string TimeAgo(DateTime dt)
+    {
+        var diff = DateTime.Now - dt;
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+        return dt.ToString("MMM d");
+    }
+}

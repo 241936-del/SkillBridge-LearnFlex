@@ -1,0 +1,16 @@
+﻿<h3>DashboardTopbar</h3>
+
+<button class="btn btn-outline-light position-relative">
+    🔔
+    @if (NotificationCount > 0)
+    {
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+            @NotificationCount
+        </span>
+    }
+</button>
+
+@code {
+    [Parameter]
+    public int NotificationCount { get; set; }
+}

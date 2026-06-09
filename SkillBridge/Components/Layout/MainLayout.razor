@@ -1,14 +1,12 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject AuthService Auth
 @inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
 @implements IDisposable
-
 <div class="sb-shell">
-
     <!-- ══ SIDEBAR ══ -->
     <aside class="sb-sidebar @(sidebarOpen ? "open" : "")">
         <div class="sb-sidebar-inner">
-
             <!-- Logo -->
             <div class="sb-logo">
                 <div class="sb-logo-icon"><i class="ti ti-bridge"></i></div>
@@ -17,46 +15,95 @@
                     <span class="sb-logo-sub">Peer Learning</span>
                 </div>
             </div>
-
-            <!-- Nav -->
+            <!-- Nav: role-aware -->
             <nav class="sb-nav">
-                <span class="sb-nav-section">Main</span>
-
-                <a class="sb-link @IsActive("/")" href="/dashboard">
-                    <i class="ti ti-layout-dashboard"></i> Dashboard
-                </a>
-                <a class="sb-link @IsActive("/students")" href="/students">
-                    <i class="ti ti-users"></i> Students
-                </a>
-                <a class="sb-link @IsActive("/skills")" href="/skills">
-                    <i class="ti ti-certificate"></i> Skills
-                </a>
-                <a class="sb-link @IsActive("/search")" href="/search">
-                    <i class="ti ti-search"></i> Search
-                </a>
-
-                <span class="sb-nav-section">Activity</span>
-
-                <a class="sb-link @IsActive("/requests")" href="/requests">
-                    <i class="ti ti-help-circle"></i> Requests
-                    @if (pendingCount > 0)
-                    {
-                        <span class="sb-link-badge">@pendingCount</span>
-                    }
-                </a>
-                <a class="sb-link @IsActive("/chat")" href="/chat">
-                    <i class="ti ti-message-circle"></i> Chat
-                </a>
-
-                @if (Auth.IsLoggedIn)
+                @if (isRestoring)
                 {
-                    <span class="sb-nav-section">Account</span>
+                    <!-- Session check in progress — show nothing to avoid flicker -->
+                    <div class="sb-nav-loading">
+                        <span class="spinner-border spinner-border-sm text-muted"></span>
+                    </div>
+                }
+                else if (Auth.IsLoggedIn && Auth.CurrentUser?.Role == "Tutor")
+                {
+                    <!-- ── PROVIDER / TUTOR MENU ── -->
+                    <span class="sb-nav-section">Provider</span>
+                    <a class="sb-link @IsActive("/provider/dashboard")" href="/provider/dashboard">
+                        <i class="ti ti-layout-dashboard"></i> Dashboard
+                    </a>
+                    <a class="sb-link @IsActive("/provider/tickettracker")" href="/provider/tickettracker">
+                        <i class="ti ti-ticket"></i> Tickets
+                        @if (pendingCount > 0)
+                        {
+                            <span class="sb-link-badge">@pendingCount</span>
+                        }
+                    </a>
+                    <a class="sb-link @IsActive("/provider/sessions")" href="/provider/sessions">
+                        <i class="ti ti-calendar"></i> Sessions
+                    </a>
+                    <a class="sb-link @IsActive("/provider/skillsmanager")" href="/provider/skillsmanager">
+                        <i class="ti ti-certificate"></i> My Skills
+                    </a>
+                    <a class="sb-link @IsActive("/provider/analytics")" href="/provider/analytics">
+                        <i class="ti ti-chart-bar"></i> Analytics
+                    </a>
+                    <span class="sb-nav-section">Shared</span>
+                    <a class="sb-link @IsActive("/students")" href="/students">
+                        <i class="ti ti-users"></i> Students
+                    </a>
+                    <a class="sb-link @IsActive("/chat")" href="/chat">
+                        <i class="ti ti-message-circle"></i> Chat
+                    </a>
                     <a class="sb-link @IsActive("/profile")" href="/profile">
                         <i class="ti ti-user-circle"></i> Profile
                     </a>
                 }
+                else if (Auth.IsLoggedIn)
+                {
+                    <!-- ── LEARNER MENU ── -->
+                    <span class="sb-nav-section">Learner</span>
+                    <a class="sb-link @IsActive("/learner/dashboard")" href="/learner/dashboard">
+                        <i class="ti ti-layout-dashboard"></i> Dashboard
+                    </a>
+                    <a class="sb-link @IsActive("/learner/requesttracker")" href="/learner/requesttracker">
+                        <i class="ti ti-help-circle"></i> My Requests
+                        @if (pendingCount > 0)
+                        {
+                            <span class="sb-link-badge">@pendingCount</span>
+                        }
+                    </a>
+                    <a class="sb-link @IsActive("/learner/mentors")" href="/learner/mentors">
+                        <i class="ti ti-users"></i> Mentors
+                    </a>
+                    <a class="sb-link @IsActive("/learner/progress")" href="/learner/progress">
+                        <i class="ti ti-trending-up"></i> Progress
+                    </a>
+                    <a class="sb-link @IsActive("/learner/learninghistory")" href="/learner/learninghistory">
+                        <i class="ti ti-history"></i> History
+                    </a>
+                    <span class="sb-nav-section">Shared</span>
+                    <a class="sb-link @IsActive("/search")" href="/search">
+                        <i class="ti ti-search"></i> Search
+                    </a>
+                    <a class="sb-link @IsActive("/chat")" href="/chat">
+                        <i class="ti ti-message-circle"></i> Chat
+                    </a>
+                    <a class="sb-link @IsActive("/profile")" href="/profile">
+                        <i class="ti ti-user-circle"></i> Profile
+                    </a>
+                }
+                else
+                {
+                    <!-- ── GUEST MENU (only shown once we KNOW user is not logged in) ── -->
+                    <span class="sb-nav-section">Welcome</span>
+                    <a class="sb-link @IsActive("/login")" href="/login">
+                        <i class="ti ti-login"></i> Sign In
+                    </a>
+                    <a class="sb-link @IsActive("/register")" href="/register">
+                        <i class="ti ti-user-plus"></i> Register
+                    </a>
+                }
             </nav>
-
             <!-- Footer user card -->
             <div class="sb-sidebar-foot">
                 @if (Auth.IsLoggedIn && Auth.CurrentUser != null)
@@ -72,34 +119,32 @@
                         </button>
                     </div>
                 }
-                else
+                else if (!isRestoring)
                 {
                     <a href="/login" class="btn btn-primary btn-full">
                         <i class="ti ti-login"></i> Sign In
                     </a>
                 }
             </div>
-
         </div>
     </aside>
-
+    @if (sidebarOpen)
+    {
+        <div class="sb-overlay" @onclick="ToggleSidebar"></div>
+    }
     <!-- ══ MAIN ══ -->
     <div class="sb-main">
-
         <!-- Topbar -->
         <header class="sb-topbar">
             <button class="sb-topbar-toggle" @onclick="ToggleSidebar">
                 <i class="ti ti-menu-2"></i>
             </button>
-
             <span class="sb-topbar-title">@pageTitle</span>
-
             <div class="sb-topbar-right">
                 <div class="sb-search">
                     <i class="ti ti-search"></i>
                     <input placeholder="Quick search…" @oninput="OnSearch" />
                 </div>
-
                 @if (Auth.IsLoggedIn && Auth.CurrentUser != null)
                 {
                     <div class="sb-topbar-av" title="@Auth.CurrentUser.Name"
@@ -107,94 +152,110 @@
                         @Auth.CurrentUser.Name[0]
                     </div>
                 }
-                else
+                else if (!isRestoring)
                 {
                     <a href="/login" class="btn btn-sm btn-primary">Login</a>
                 }
             </div>
         </header>
-
         <!-- Page body -->
         <main class="page-wrap">
             @Body
         </main>
-
     </div>
-
 </div>
-
 @code {
     bool sidebarOpen = false;
+    bool isRestoring = true;
     int pendingCount = 0;
     string pageTitle = "SkillBridge";
-
     protected override void OnInitialized()
     {
-        Auth.OnAuthStateChanged += StateHasChanged;
+        Auth.OnAuthStateChanged += OnAuthChanged;
         Nav.LocationChanged += OnLocationChanged;
         UpdateTitle(Nav.Uri);
     }
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await LoadPendingCount();
+        if (!firstRender) return;
+        if (Auth.IsLoggedIn)
+        {
+            // Already restored (e.g. navigated within same circuit)
+            isRestoring = false;
+            StateHasChanged();
+            return;
+        }
+        try
+        {
+            var result = await SessionStorage.GetAsync<int>("userId");
+            if (result.Success && result.Value > 0)
+            {
+                await Auth.TryRestoreSession(result.Value);
+            }
+        }
+        catch { }
+        finally
+        {
+            isRestoring = false;
+            StateHasChanged();
+        }
     }
-
+    void OnAuthChanged()
+    {
+        isRestoring = false;
+        InvokeAsync(StateHasChanged);
+    }
     void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
         UpdateTitle(e.Location);
         sidebarOpen = false;
         InvokeAsync(StateHasChanged);
     }
-
     void UpdateTitle(string url)
     {
         pageTitle = url switch
         {
+            var u when u.Contains("/provider/dashboard") => "Provider Dashboard",
+            var u when u.Contains("/provider/tickettracker") => "Ticket Tracker",
+            var u when u.Contains("/provider/sessions") => "Sessions",
+            var u when u.Contains("/provider/skillsmanager") => "Skills Manager",
+            var u when u.Contains("/provider/analytics") => "Analytics",
+            var u when u.Contains("/learner/dashboard") => "My Dashboard",
+            var u when u.Contains("/learner/requesttracker") => "My Requests",
+            var u when u.Contains("/learner/mentors") => "Mentors",
+            var u when u.Contains("/learner/progress") => "Progress",
+            var u when u.Contains("/learner/learninghistory") => "Learning History",
             var u when u.Contains("/students") => "Students",
             var u when u.Contains("/skills") => "Skills",
             var u when u.Contains("/search") => "Search",
-            var u when u.Contains("/requests") => "Help Requests",
             var u when u.Contains("/chat") => "Chat",
             var u when u.Contains("/profile") => "Profile",
             _ => "Dashboard"
         };
     }
-
-    async Task LoadPendingCount()
-    {
-        // We inject DbFactory here only for the badge count
-        // lightweight — no cascade needed
-        pendingCount = 0; // will be updated by Requests page events
-    }
-
     void ToggleSidebar() => sidebarOpen = !sidebarOpen;
-
     void OnSearch(ChangeEventArgs e)
     {
         var q = e.Value?.ToString()?.Trim();
         if (!string.IsNullOrEmpty(q))
             Nav.NavigateTo($"/search?q={Uri.EscapeDataString(q)}");
     }
-
     async Task Logout()
     {
         Auth.Logout();
+        try { await SessionStorage.DeleteAsync("userId"); } catch { }
         Nav.NavigateTo("/login");
-        await Task.CompletedTask;
     }
-
     string IsActive(string path)
     {
         var cur = new Uri(Nav.Uri).AbsolutePath;
-        if (path == "/" && (cur == "/" || cur == "/dashboard")) return "active";
-        if (path != "/" && cur.StartsWith(path)) return "active";
+        if (cur.Equals(path, StringComparison.OrdinalIgnoreCase)) return "active";
+        if (path.Length > 1 && cur.StartsWith(path, StringComparison.OrdinalIgnoreCase)) return "active";
         return "";
     }
-
     public void Dispose()
     {
-        Auth.OnAuthStateChanged -= StateHasChanged;
+        Auth.OnAuthStateChanged -= OnAuthChanged;
         Nav.LocationChanged -= OnLocationChanged;
     }
 }

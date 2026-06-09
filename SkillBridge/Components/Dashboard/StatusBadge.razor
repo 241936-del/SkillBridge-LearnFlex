@@ -1,0 +1,22 @@
+﻿<span class="@GetClass()">
+    @Status
+</span>
+
+@code {
+
+    [Parameter]
+    public string Status { get; set; } = "";
+
+    private string GetClass()
+    {
+        return Status switch
+        {
+            "Pending" => "badge bg-warning",
+            "Accepted" => "badge bg-success",
+            "Rejected" => "badge bg-danger",
+            "Completed" => "badge bg-info",
+            _ => "badge bg-secondary"
+        };
+    }
+
+}

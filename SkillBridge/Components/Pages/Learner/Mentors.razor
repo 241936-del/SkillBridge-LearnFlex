@@ -1,0 +1,277 @@
+@page "/learner/mentors"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading mentors…
+    </div>
+}
+else
+{
+    <div class="page-header mb-4">
+        <h1 class="page-title">Find Mentors</h1>
+        <p class="page-sub">Browse tutors and send them a help request directly.</p>
+    </div>
+    <!-- Search / Filter bar -->
+    <div class="mentors-toolbar mb-4">
+        <div class="mentor-search-wrap">
+            <i class="ti ti-search"></i>
+            <input class="mentor-search" placeholder="Search by name or skill…"
+                   @bind="searchQuery" @bind:event="oninput" />
+        </div>
+        <div class="mentor-filters">
+            @foreach (var cat in allCategories)
+            {
+                <button class="filter-chip @(activeCategory == cat ? "active" : "")"
+                        @onclick="() => SetCategory(cat)">
+                    @cat
+                </button>
+            }
+        </div>
+    </div>
+    <!-- Results count -->
+    <p class="text-muted small mb-3">
+        Showing <strong>@FilteredMentors.Count</strong> tutor@(FilteredMentors.Count == 1 ? "" : "s")
+    </p>
+    @if (FilteredMentors.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="ti ti-users-off"></i>
+            <p>No tutors found matching your search.</p>
+        </div>
+    }
+    else
+    {
+        <div class="mentors-grid">
+            @foreach (var m in FilteredMentors)
+            {
+                <div class="mentor-card">
+                    <div class="mentor-card-top">
+                        <div class="mentor-avatar">@m.Name[0]</div>
+                        <div class="mentor-info">
+                            <span class="mentor-name">@m.Name</span>
+                            <span class="mentor-dept">@m.Department</span>
+                        </div>
+                        @if (m.Rating > 0)
+                        {
+                            <div class="mentor-rating">
+                                <i class="ti ti-star-filled"></i>
+                                <span>@m.Rating.ToString("0.0")</span>
+                                <span class="mentor-rating-count">(@m.RatingCount)</span>
+                            </div>
+                        }
+                    </div>
+                    <!-- Skills tags -->
+                    @if (m.Skills.Count > 0)
+                    {
+                        <div class="mentor-skills">
+                            @foreach (var sk in m.Skills.Take(5))
+                            {
+                                <span class="skill-tag">@sk</span>
+                            }
+                            @if (m.Skills.Count > 5)
+                            {
+                                <span class="skill-tag skill-tag-more">+@(m.Skills.Count - 5)</span>
+                            }
+                        </div>
+                    }
+                    <!-- Stats row -->
+                    <div class="mentor-stats">
+                        <span><i class="ti ti-check"></i> @m.CompletedSessions completed</span>
+                        <span><i class="ti ti-clock"></i> @m.PendingTickets open</span>
+                    </div>
+                    <!-- Action -->
+                    <button class="action-btn w-100 mt-auto"
+                            @onclick="() => OpenRequestModal(m)">
+                        <i class="ti ti-send"></i> Request Help
+                    </button>
+                </div>
+            }
+        </div>
+    }
+    <!-- Request modal -->
+    @if (modalMentor != null)
+    {
+        <div class="modal-backdrop" @onclick="CloseModal"></div>
+        <div class="modal-box">
+            <div class="modal-header">
+                <h4 class="modal-title"><i class="ti ti-send"></i> Request Help from @modalMentor.Name</h4>
+                <button class="modal-close" @onclick="CloseModal"><i class="ti ti-x"></i></button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(modalError))
+                {
+                    <div class="alert alert-danger mb-3">@modalError</div>
+                }
+                @if (requestSent)
+                {
+                    <div class="alert alert-success">
+                        <i class="ti ti-circle-check"></i> Request sent to <strong>@modalMentor.Name</strong>!
+                    </div>
+                }
+                else
+                {
+                    <div class="form-group mb-3">
+                        <label class="form-label">Skill Needed <span class="text-danger">*</span></label>
+                        <select class="form-control" @bind="reqSkill">
+                            <option value="">— Choose a skill —</option>
+                            @foreach (var sk in modalMentor.Skills)
+                            {
+                                <option value="@sk">@sk</option>
+                            }
+                            <option value="__other__">Other…</option>
+                        </select>
+                        @if (reqSkill == "__other__")
+                        {
+                            <input class="form-control mt-2" placeholder="Type skill name…"
+                                   @bind="reqSkillCustom" @bind:event="oninput" />
+                        }
+                    </div>
+                    <div class="form-group mb-3">
+                        <label class="form-label">Urgency</label>
+                        <select class="form-control" @bind="reqUrgency">
+                            <option value="Low">Low — no rush</option>
+                            <option value="Medium" selected>Medium — within a week</option>
+                            <option value="High">High — ASAP</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-3">
+                        <label class="form-label">Message <span class="text-danger">*</span></label>
+                        <textarea class="form-control" rows="3"
+                                  placeholder="Describe what you need help with…"
+                                  @bind="reqMessage" @bind:event="oninput"></textarea>
+                    </div>
+                    <button class="action-btn w-100" @onclick="SubmitRequest" disabled="@submitting">
+                        @if (submitting)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span> <span>Sending…</span>
+                        }
+                        else
+                        {
+                            <i class="ti ti-send"></i> <span>Send Request</span>
+                        }
+                    </button>
+                }
+            </div>
+        </div>
+    }
+}
+@code {
+    bool isLoading = true;
+    // Data
+    record MentorVM(int Id, string Name, string Department, double Rating, int RatingCount,
+                    List<string> Skills, List<string> Categories, int CompletedSessions, int PendingTickets);
+    List<MentorVM> allMentors = new();
+    List<string> allCategories = new() { "All" };
+    // Filter state
+    string searchQuery = "";
+    string activeCategory = "All";
+    List<MentorVM> FilteredMentors => allMentors
+        .Where(m =>
+            (string.IsNullOrWhiteSpace(searchQuery) ||
+             m.Name.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+             m.Skills.Any(s => s.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))) &&
+            (activeCategory == "All" ||
+             m.Categories.Any(c => c.Equals(activeCategory, StringComparison.OrdinalIgnoreCase)))
+        ).ToList();
+    // Modal state
+    MentorVM? modalMentor;
+    string reqSkill = "", reqSkillCustom = "", reqUrgency = "Medium", reqMessage = "", modalError = "";
+    bool submitting = false, requestSent = false;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var r = await SessionStorage.GetAsync<int>("userId");
+                if (r.Success && r.Value > 0)
+                {
+                    bool ok = await Auth.TryRestoreSession(r.Value);
+                    if (!ok) { Nav.NavigateTo("/login"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+        await LoadMentors();
+        isLoading = false;
+        StateHasChanged();
+    }
+    async Task LoadMentors()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var tutors = await db.Students
+            .Where(s => s.Role == "Tutor")
+            .Include(s => s.StudentSkills)
+                .ThenInclude(ss => ss.Skill)
+            .ToListAsync();
+        var requests = await db.HelpRequests.ToListAsync();
+        
+        var cats = await db.Skills
+            .Where(s => s.Category != null)
+            .Select(s => s.Category)
+            .Distinct()
+            .ToListAsync();
+            
+        allCategories = new List<string> { "All" }.Concat(cats.OrderBy(c => c)).ToList();
+
+        allMentors = tutors.Select(t =>
+        {
+            var skills = t.StudentSkills.Where(ss => ss.Skill != null && ss.Skill.SkillName != null).Select(ss => ss.Skill.SkillName).ToList();
+            var categories = t.StudentSkills.Where(ss => ss.Skill != null && ss.Skill.Category != null).Select(ss => ss.Skill.Category).ToList();
+            var myReqs = requests.Where(r => r.AcceptedByStudentId == t.Id).ToList();
+            return new MentorVM(
+                t.Id, t.Name, t.Department,
+                t.Rating, t.RatingCount,
+                skills, categories,
+                myReqs.Count(r => r.Status == "Completed"),
+                myReqs.Count(r => r.Status is "Pending" or "Accepted")
+            );
+        }).OrderByDescending(m => m.Rating).ToList();
+    }
+    void SetCategory(string cat) => activeCategory = cat;
+    void OpenRequestModal(MentorVM m)
+    {
+        modalMentor = m;
+        reqSkill = m.Skills.FirstOrDefault() ?? "";
+        reqSkillCustom = ""; reqUrgency = "Medium"; reqMessage = "";
+        modalError = ""; requestSent = false;
+    }
+    void CloseModal() { modalMentor = null; requestSent = false; }
+    async Task SubmitRequest()
+    {
+        modalError = "";
+        var finalSkill = reqSkill == "__other__" ? reqSkillCustom.Trim() : reqSkill;
+        if (string.IsNullOrWhiteSpace(finalSkill)) { modalError = "Please select or enter a skill."; return; }
+        if (string.IsNullOrWhiteSpace(reqMessage)) { modalError = "Please enter a message."; return; }
+        submitting = true; StateHasChanged();
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+            db.HelpRequests.Add(new HelpRequest
+            {
+                LearnerName = Auth.CurrentUser!.Name,
+                SkillRequired = finalSkill,
+                Message = reqMessage.Trim(),
+                Urgency = reqUrgency,
+                Status = "Pending",
+                AcceptedByStudentId = modalMentor!.Id,
+                AcceptedByName = modalMentor.Name,
+                CreatedAt = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+            requestSent = true;
+        }
+        catch (Exception ex) { modalError = $"Error: {ex.Message}"; }
+        finally { submitting = false; StateHasChanged(); }
+    }
+}

@@ -110,7 +110,7 @@ namespace SkillBridge.Migrations
                         {
                             Id = 1,
                             AcceptedByName = "",
-                            CreatedAt = new DateTime(2026, 5, 27, 11, 46, 48, 492, DateTimeKind.Local).AddTicks(4813),
+                            CreatedAt = new DateTime(2026, 6, 8, 10, 37, 42, 437, DateTimeKind.Local).AddTicks(7984),
                             LearnerName = "Ali",
                             Message = "Need help with ASP.NET",
                             NotificationSent = false,
@@ -122,7 +122,7 @@ namespace SkillBridge.Migrations
                         {
                             Id = 2,
                             AcceptedByName = "",
-                            CreatedAt = new DateTime(2026, 5, 27, 11, 46, 48, 492, DateTimeKind.Local).AddTicks(4825),
+                            CreatedAt = new DateTime(2026, 6, 8, 10, 37, 42, 437, DateTimeKind.Local).AddTicks(7986),
                             LearnerName = "Ahmed",
                             Message = "Data Science help needed",
                             NotificationSent = false,
@@ -134,7 +134,7 @@ namespace SkillBridge.Migrations
                         {
                             Id = 3,
                             AcceptedByName = "",
-                            CreatedAt = new DateTime(2026, 5, 27, 11, 46, 48, 492, DateTimeKind.Local).AddTicks(4827),
+                            CreatedAt = new DateTime(2026, 6, 8, 10, 37, 42, 437, DateTimeKind.Local).AddTicks(7987),
                             LearnerName = "Zainab",
                             Message = "Frontend API Integration",
                             NotificationSent = false,
@@ -146,7 +146,7 @@ namespace SkillBridge.Migrations
                         {
                             Id = 4,
                             AcceptedByName = "",
-                            CreatedAt = new DateTime(2026, 5, 27, 11, 46, 48, 492, DateTimeKind.Local).AddTicks(4828),
+                            CreatedAt = new DateTime(2026, 6, 8, 10, 37, 42, 437, DateTimeKind.Local).AddTicks(7988),
                             LearnerName = "Fatima",
                             Message = "Database normalization help",
                             NotificationSent = false,
@@ -266,6 +266,10 @@ namespace SkillBridge.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Bio")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -286,6 +290,10 @@ namespace SkillBridge.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PhotoUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.Property<double>("Rating")
                         .HasColumnType("float");
 
@@ -299,6 +307,80 @@ namespace SkillBridge.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Students");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CreatedAt = new DateTime(2023, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            Department = "Computer Science",
+                            Email = "alice@example.com",
+                            Name = "Alice Smith",
+                            PasswordHash = "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+                            Rating = 4.7999999999999998,
+                            RatingCount = 12,
+                            Role = "Tutor"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            CreatedAt = new DateTime(2023, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            Department = "Software Engineering",
+                            Email = "bob@example.com",
+                            Name = "Bob Jones",
+                            PasswordHash = "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+                            Rating = 4.5,
+                            RatingCount = 8,
+                            Role = "Tutor"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            CreatedAt = new DateTime(2023, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            Department = "Information Technology",
+                            Email = "charlie@example.com",
+                            Name = "Charlie Brown",
+                            PasswordHash = "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+                            Rating = 5.0,
+                            RatingCount = 3,
+                            Role = "Tutor"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            CreatedAt = new DateTime(2023, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            Department = "Design",
+                            Email = "diana@example.com",
+                            Name = "Diana Prince",
+                            PasswordHash = "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+                            Rating = 4.9000000000000004,
+                            RatingCount = 20,
+                            Role = "Tutor"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            CreatedAt = new DateTime(2023, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            Department = "Computer Science",
+                            Email = "eve@example.com",
+                            Name = "Eve Davis",
+                            PasswordHash = "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+                            Rating = 0.0,
+                            RatingCount = 0,
+                            Role = "Learner"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            CreatedAt = new DateTime(2023, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            Department = "Information Technology",
+                            Email = "frank@example.com",
+                            Name = "Frank Miller",
+                            PasswordHash = "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+                            Rating = 0.0,
+                            RatingCount = 0,
+                            Role = "Learner"
+                        });
                 });
 
             modelBuilder.Entity("SkillBridge.Models.StudentSkill", b =>
@@ -314,6 +396,48 @@ namespace SkillBridge.Migrations
                     b.HasIndex("SkillId");
 
                     b.ToTable("StudentSkills");
+
+                    b.HasData(
+                        new
+                        {
+                            StudentId = 1,
+                            SkillId = 1
+                        },
+                        new
+                        {
+                            StudentId = 1,
+                            SkillId = 3
+                        },
+                        new
+                        {
+                            StudentId = 2,
+                            SkillId = 2
+                        },
+                        new
+                        {
+                            StudentId = 2,
+                            SkillId = 4
+                        },
+                        new
+                        {
+                            StudentId = 3,
+                            SkillId = 1
+                        },
+                        new
+                        {
+                            StudentId = 3,
+                            SkillId = 4
+                        },
+                        new
+                        {
+                            StudentId = 4,
+                            SkillId = 5
+                        },
+                        new
+                        {
+                            StudentId = 4,
+                            SkillId = 2
+                        });
                 });
 
             modelBuilder.Entity("SkillBridge.Models.StudentSkill", b =>

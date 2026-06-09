@@ -1,0 +1,72 @@
+﻿@inject NavigationManager Nav
+
+<div class="sidebar">
+
+    <div class="sidebar-header">
+        <h4>SkillBridge</h4>
+        <small>Collaborative Learning</small>
+    </div>
+
+    <hr />
+
+    @if (Role == "Provider")
+    {
+        <nav class="sidebar-menu">
+
+            <NavLink href="/provider/dashboard" class="nav-item">
+                Dashboard
+            </NavLink>
+
+            <NavLink href="/provider/tickettracker" class="nav-item">
+                Tickets
+            </NavLink>
+
+            <NavLink href="/provider/analytics" class="nav-item">
+                Analytics
+            </NavLink>
+
+            <NavLink href="/provider/skillmanager" class="nav-item">
+                Skills
+            </NavLink>
+
+            <NavLink href="/provider/sessions" class="nav-item">
+                Sessions
+            </NavLink>
+
+        </nav>
+    }
+    else
+    {
+        <nav class="sidebar-menu">
+
+            <NavLink href="/learner/dashboard" class="nav-item">
+                Dashboard
+            </NavLink>
+
+            <NavLink href="/learner/requesttracker" class="nav-item">
+                Requests
+            </NavLink>
+
+            <NavLink href="/learner/mentors" class="nav-item">
+                Mentors
+            </NavLink>
+
+            <NavLink href="/learner/progress" class="nav-item">
+                Progress
+            </NavLink>
+
+            <NavLink href="/learner/learninghistory" class="nav-item">
+                History
+            </NavLink>
+
+        </nav>
+    }
+
+</div>
+
+@code {
+
+    [Parameter]
+    public string Role { get; set; } = "Learner";
+
+}

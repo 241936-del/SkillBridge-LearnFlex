@@ -1,0 +1,242 @@
+@page "/provider/analytics"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading analytics…
+    </div>
+}
+else
+{
+    <div class="page-header mb-4">
+        <h1 class="page-title">Analytics</h1>
+        <p class="page-sub">Insights into your tutoring performance.</p>
+    </div>
+    <!-- Stats -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card bg-violet">
+            <div class="stat-val">@studentsHelped</div>
+            <div class="stat-lbl">Students Helped</div>
+        </div>
+        <div class="stat-card bg-sky">
+            <div class="stat-val">@avgRating.ToString("0.0") <i class="ti ti-star-filled" style="color:#D97706;font-size:18px"></i></div>
+            <div class="stat-lbl">Average Rating</div>
+        </div>
+        <div class="stat-card bg-emerald">
+            <div class="stat-val">@completionRate%</div>
+            <div class="stat-lbl">Completion Rate</div>
+        </div>
+        <div class="stat-card bg-orange">
+            <div class="stat-val">@totalSessions</div>
+            <div class="stat-lbl">Total Sessions</div>
+        </div>
+    </div>
+    <div class="analytics-grid mb-4">
+        <!-- Rating Breakdown -->
+        <div class="activity-section">
+            <h5 class="section-title">Rating Breakdown</h5>
+            @if (ratingCount == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-star"></i>
+                    <p>No ratings received yet.</p>
+                </div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <div class="d-flex align-items-baseline gap-2 mb-3">
+                        <h2 class="m-0" style="font-size:36px;font-weight:700">@avgRating.ToString("0.0")</h2>
+                        <div class="text-muted">out of 5 (@ratingCount reviews)</div>
+                    </div>
+                    
+                    @for (int i = 5; i >= 1; i--)
+                    {
+                        var count = ratingDistribution.ContainsKey(i) ? ratingDistribution[i] : 0;
+                        var pct = ratingCount > 0 ? (int)Math.Round(count * 100.0 / ratingCount) : 0;
+                        
+                        <div class="star-row">
+                            <div class="star-label">@i <i class="ti ti-star-filled" style="color:#D97706"></i></div>
+                            <div class="star-bar-track">
+                                <div class="star-bar-fill" style="width:@pct%"></div>
+                            </div>
+                            <div class="star-count">@count</div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        <!-- Recent Reviews -->
+        <div class="activity-section">
+            <h5 class="section-title">Recent Reviews</h5>
+            @if (recentRatings.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-message-2"></i>
+                    <p>No written reviews yet.</p>
+                </div>
+            }
+            else
+            {
+                @foreach (var r in recentRatings)
+                {
+                    <div class="review-card">
+                        <div class="review-header">
+                            <div class="review-author">@r.RatedByName</div>
+                            <div class="review-stars">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    <i class="ti @(i <= r.Stars ? "ti-star-filled" : "ti-star")"></i>
+                                }
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(r.Comment))
+                        {
+                            <div class="review-comment">"@r.Comment"</div>
+                        }
+                        <div class="review-date">@TimeAgo(r.CreatedAt)</div>
+                    </div>
+                }
+            }
+        </div>
+        
+        <!-- Status Breakdown -->
+        <div class="activity-section">
+            <h5 class="section-title">Request Status Breakdown</h5>
+            @if (totalRequests == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-inbox"></i>
+                    <p>No requests assigned to you yet.</p>
+                </div>
+            }
+            else
+            {
+                <div class="status-donut-wrap mt-3">
+                    <div class="status-row">
+                        <span class="status-dot dot-emerald"></span>
+                        <span class="status-label">Completed</span>
+                        <div class="status-bar-track">
+                            <div class="status-bar-fill dot-emerald" style="width:@((int)Math.Round(completedReqs * 100.0 / totalRequests))%"></div>
+                        </div>
+                        <span class="status-pct">@((int)Math.Round(completedReqs * 100.0 / totalRequests))%</span>
+                    </div>
+                    
+                    <div class="status-row">
+                        <span class="status-dot dot-sky"></span>
+                        <span class="status-label">Accepted</span>
+                        <div class="status-bar-track">
+                            <div class="status-bar-fill dot-sky" style="width:@((int)Math.Round(acceptedReqs * 100.0 / totalRequests))%"></div>
+                        </div>
+                        <span class="status-pct">@((int)Math.Round(acceptedReqs * 100.0 / totalRequests))%</span>
+                    </div>
+                    
+                    <div class="status-row">
+                        <span class="status-dot dot-violet"></span>
+                        <span class="status-label">Pending</span>
+                        <div class="status-bar-track">
+                            <div class="status-bar-fill dot-violet" style="width:@((int)Math.Round(pendingReqs * 100.0 / totalRequests))%"></div>
+                        </div>
+                        <span class="status-pct">@((int)Math.Round(pendingReqs * 100.0 / totalRequests))%</span>
+                    </div>
+                    
+                    <div class="status-row">
+                        <span class="status-dot dot-red"></span>
+                        <span class="status-label">Rejected</span>
+                        <div class="status-bar-track">
+                            <div class="status-bar-fill dot-red" style="width:@((int)Math.Round(rejectedReqs * 100.0 / totalRequests))%"></div>
+                        </div>
+                        <span class="status-pct">@((int)Math.Round(rejectedReqs * 100.0 / totalRequests))%</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+@code {
+    bool isLoading = true;
+    
+    int studentsHelped, totalSessions, completionRate, ratingCount;
+    double avgRating;
+    
+    int totalRequests, completedReqs, acceptedReqs, pendingReqs, rejectedReqs;
+    Dictionary<int, int> ratingDistribution = new();
+    List<Rating> recentRatings = new();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var r = await SessionStorage.GetAsync<int>("userId");
+                if (r.Success && r.Value > 0)
+                {
+                    bool ok = await Auth.TryRestoreSession(r.Value);
+                    if (!ok) { Nav.NavigateTo("/login"); return; }
+                    if (Auth.CurrentUser?.Role != "Tutor") { Nav.NavigateTo("/learner/dashboard"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+        else if (Auth.CurrentUser?.Role != "Tutor")
+        {
+            Nav.NavigateTo("/learner/dashboard"); return;
+        }
+        await LoadData();
+        isLoading = false;
+        StateHasChanged();
+    }
+    async Task LoadData()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var myId = Auth.CurrentUser!.Id;
+        // Ratings
+        var ratings = await db.Ratings
+            .Where(r => r.RatedStudentId == myId)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+            
+        ratingCount = ratings.Count;
+        avgRating = ratingCount > 0 ? ratings.Average(r => r.Stars) : 0;
+        
+        ratingDistribution = ratings
+            .GroupBy(r => r.Stars)
+            .ToDictionary(g => g.Key, g => g.Count());
+            
+        recentRatings = ratings.Take(5).ToList();
+        // Requests / Sessions
+        var requests = await db.HelpRequests
+            .Where(r => r.AcceptedByStudentId == myId)
+            .ToListAsync();
+            
+        totalRequests = requests.Count;
+        completedReqs = requests.Count(r => r.Status == "Completed");
+        acceptedReqs = requests.Count(r => r.Status == "Accepted");
+        pendingReqs = requests.Count(r => r.Status == "Pending");
+        rejectedReqs = requests.Count(r => r.Status == "Rejected");
+        
+        totalSessions = completedReqs + acceptedReqs;
+        
+        var finished = completedReqs + rejectedReqs;
+        completionRate = finished > 0 ? (int)Math.Round(completedReqs * 100.0 / finished) : 0;
+        
+        studentsHelped = requests.Select(r => r.LearnerName).Distinct().Count();
+    }
+    string TimeAgo(DateTime dt)
+    {
+        var diff = DateTime.Now - dt;
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+        return dt.ToString("MMM d");
+    }
+}

@@ -1,0 +1,142 @@
+@page "/provider/sessions"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading sessions…
+    </div>
+}
+else
+{
+    <div class="page-header mb-4">
+        <h1 class="page-title">My Sessions</h1>
+        <p class="page-sub">Your scheduled and past tutoring sessions.</p>
+    </div>
+    <!-- Stats -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card bg-sky">
+            <div class="stat-val">@activeCount</div>
+            <div class="stat-lbl">Active Sessions</div>
+        </div>
+        <div class="stat-card bg-emerald">
+            <div class="stat-val">@completedCount</div>
+            <div class="stat-lbl">Completed Sessions</div>
+        </div>
+        <div class="stat-card bg-violet">
+            <div class="stat-val">@studentsHelped</div>
+            <div class="stat-lbl">Total Students Helped</div>
+        </div>
+    </div>
+    <!-- Tabs -->
+    <div class="mentor-filters mb-4">
+        <button class="filter-chip @(activeTab == "Active" ? "active" : "")" @onclick='() => activeTab = "Active"'>Active Sessions</button>
+        <button class="filter-chip @(activeTab == "Completed" ? "active" : "")" @onclick='() => activeTab = "Completed"'>Completed Sessions</button>
+    </div>
+    @if (FilteredSessions.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="ti ti-calendar"></i>
+            <p>No @activeTab.ToLower() sessions found.</p>
+        </div>
+    }
+    else
+    {
+        <div class="g4">
+            @foreach (var s in FilteredSessions)
+            {
+                <div class="session-card">
+                    <div class="activity-icon @(s.Status == "Completed" ? "bg-emerald" : "bg-sky")">
+                        <i class="ti @(s.Status == "Completed" ? "ti-circle-check" : "ti-calendar")"></i>
+                    </div>
+                    <div class="session-info">
+                        <div class="session-learner">@s.LearnerName</div>
+                        <div class="session-skill">
+                            <span class="skill-tag"><i class="ti ti-code"></i> @s.SkillRequired</span>
+                        </div>
+                        <div class="session-meta">
+                            <i class="ti ti-clock"></i> @s.CreatedAt.ToString("MMM d, yyyy")
+                            <span class="badge @(s.Urgency == "High" ? "badge-rose" : (s.Urgency == "Medium" ? "badge-amber" : "badge-neutral")) ms-2">@s.Urgency Urgency</span>
+                        </div>
+                        <div class="mt-2 text-muted small">@s.Message</div>
+                    </div>
+                    <div class="session-actions">
+                        @if (s.Status == "Accepted")
+                        {
+                            <button class="btn btn-primary btn-sm" @onclick="() => CompleteSession(s)">Mark Complete</button>
+                        }
+                        else
+                        {
+                            <span class="badge badge-done">Completed</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+@code {
+    bool isLoading = true;
+    List<HelpRequest> allSessions = new();
+    string activeTab = "Active";
+    
+    int activeCount, completedCount, studentsHelped;
+    List<HelpRequest> FilteredSessions => allSessions
+        .Where(s => activeTab == "Active" ? s.Status == "Accepted" : s.Status == "Completed")
+        .ToList();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var r = await SessionStorage.GetAsync<int>("userId");
+                if (r.Success && r.Value > 0)
+                {
+                    bool ok = await Auth.TryRestoreSession(r.Value);
+                    if (!ok) { Nav.NavigateTo("/login"); return; }
+                    if (Auth.CurrentUser?.Role != "Tutor") { Nav.NavigateTo("/learner/dashboard"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+        else if (Auth.CurrentUser?.Role != "Tutor")
+        {
+            Nav.NavigateTo("/learner/dashboard"); return;
+        }
+        await LoadData();
+        isLoading = false;
+        StateHasChanged();
+    }
+    async Task LoadData()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var myId = Auth.CurrentUser!.Id;
+        allSessions = await db.HelpRequests
+            .Where(r => r.AcceptedByStudentId == myId && (r.Status == "Accepted" || r.Status == "Completed"))
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+        activeCount = allSessions.Count(r => r.Status == "Accepted");
+        completedCount = allSessions.Count(r => r.Status == "Completed");
+        studentsHelped = allSessions.Select(r => r.LearnerName).Distinct().Count();
+    }
+    async Task CompleteSession(HelpRequest session)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var req = await db.HelpRequests.FindAsync(session.Id);
+        if (req != null && req.Status == "Accepted")
+        {
+            req.Status = "Completed";
+            await db.SaveChangesAsync();
+            await LoadData();
+        }
+    }
+}

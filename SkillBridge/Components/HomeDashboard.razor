@@ -1,4 +1,4 @@
-﻿@page "/dashboard"
+﻿@page "/HomeDashboard"
 @rendermode InteractiveServer
 
 @using SkillBridge.Data
@@ -204,8 +204,8 @@ else
                         @for (int i = 1; i <= 5; i++)
                         {
                             <i class="ti @(i <= Math.Round(s.Rating)
-                                                                                           ? "ti-star-filled"
-                                                                                           : "ti-star")"></i>
+                                                                                                                                                      ? "ti-star-filled"
+                                                                                                                                                      : "ti-star")"></i>
                     }
 
                 </div>

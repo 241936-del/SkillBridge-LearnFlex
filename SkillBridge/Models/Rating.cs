@@ -5,13 +5,7 @@ namespace SkillBridge.Models
     public class Rating
     {
         public int Id { get; set; }
-        
 
-        public int Score { get; set; }
-
-        public string Reviewer { get; set; } = "";
-
-        public string Reviewee { get; set; } = "";
 
         // Who was rated
         public int RatedStudentId { get; set; }

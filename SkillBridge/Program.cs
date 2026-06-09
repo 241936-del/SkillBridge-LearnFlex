@@ -3,7 +3,7 @@ using SkillBridge.Components;
 using SkillBridge.Data;
 using SkillBridge.Hubs;
 using SkillBridge.Services;
-
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 // ==========================================
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
 
 // ==========================================
 // DATABASE
@@ -37,7 +38,11 @@ builder.Services.AddSignalR();
 // ==========================================
 // SERVICES
 // ==========================================
-builder.Services.AddSingleton<AuthService>();
+
+// ✅ FIXED: Changed from AddSingleton to AddScoped
+// AddSingleton shares ONE AuthService across ALL users (everyone sees same login!)
+// AddScoped gives each browser session its OWN AuthService (correct behavior)
+builder.Services.AddScoped<AuthService>();
 
 builder.Services.AddScoped<EmailService>();
 

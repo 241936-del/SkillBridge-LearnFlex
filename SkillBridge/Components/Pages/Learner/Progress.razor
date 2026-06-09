@@ -1,0 +1,248 @@
+﻿@page "/learner/progress"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading your progress…
+    </div>
+}
+else
+{
+    <div class="page-header mb-4">
+        <h1 class="page-title">My Progress</h1>
+        <p class="page-sub">A live overview of your learning journey.</p>
+    </div>
+
+    <!-- Summary Stats Row -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card bg-violet">
+            <i class="ti ti-send stat-icon"></i>
+            <div class="stat-val">@totalRequests</div>
+            <div class="stat-lbl">Total Requests</div>
+            <div class="stat-sub">All time</div>
+        </div>
+        <div class="stat-card bg-emerald">
+            <i class="ti ti-circle-check stat-icon"></i>
+            <div class="stat-val">@completedCount</div>
+            <div class="stat-lbl">Completed</div>
+            <div class="stat-sub">Sessions finished</div>
+        </div>
+        <div class="stat-card bg-sky">
+            <i class="ti ti-clock stat-icon"></i>
+            <div class="stat-val">@pendingCount</div>
+            <div class="stat-lbl">Pending</div>
+            <div class="stat-sub">Awaiting response</div>
+        </div>
+        <div class="stat-card bg-orange">
+            <i class="ti ti-percentage stat-icon"></i>
+            <div class="stat-val">@(totalRequests > 0 ? $"{completionRate}%" : "—")</div>
+            <div class="stat-lbl">Completion Rate</div>
+            <div class="stat-sub">Completed / Total</div>
+        </div>
+    </div>
+
+    <div class="progress-grid">
+
+        <!-- Skill Breakdown -->
+        <div class="activity-section">
+            <h5 class="section-title">Skills You've Requested Help With</h5>
+            @if (skillBreakdown.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-chart-bar"></i>
+                    <p>No requests yet. <a href="/learner/dashboard">Submit your first request!</a></p>
+                </div>
+            }
+            else
+            {
+                @foreach (var s in skillBreakdown)
+                {
+                    var pct = totalRequests > 0 ? (int)Math.Round(s.Count * 100.0 / totalRequests) : 0;
+                    <div class="skill-bar-row mb-3">
+                        <div class="skill-bar-header">
+                            <span class="skill-bar-name">@s.Skill</span>
+                            <span class="skill-bar-count">@s.Count request@(s.Count == 1 ? "" : "s")</span>
+                        </div>
+                        <div class="skill-bar-track">
+                            <div class="skill-bar-fill" style="width:@pct%"></div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        <!-- Status Breakdown -->
+        <div class="activity-section">
+            <h5 class="section-title">Request Status Breakdown</h5>
+            @if (totalRequests == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-inbox"></i>
+                    <p>No data yet.</p>
+                </div>
+            }
+            else
+            {
+                <div class="status-donut-wrap">
+                    @foreach (var item in statusBreakdown)
+                    {
+                        var pct = totalRequests > 0 ? (int)Math.Round(item.Count * 100.0 / totalRequests) : 0;
+                        <div class="status-row">
+                            <span class="status-dot @item.ColorClass"></span>
+                            <span class="status-label">@item.Status</span>
+                            <div class="status-bar-track">
+                                <div class="status-bar-fill @item.ColorClass" style="width:@pct%"></div>
+                            </div>
+                            <span class="status-pct">@pct%</span>
+                            <span class="badge @item.BadgeClass">@item.Count</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Recent Activity Timeline -->
+        <div class="activity-section" style="grid-column: 1 / -1">
+            <h5 class="section-title">Recent Activity</h5>
+            @if (allRequests.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-timeline"></i>
+                    <p>No activity yet.</p>
+                </div>
+            }
+            else
+            {
+                <div class="activity-list">
+                    @foreach (var r in allRequests.Take(10))
+                    {
+                        <div class="activity-item">
+                            <div class="activity-icon @StatusColor(r.Status)">
+                                <i class="ti @StatusIcon(r.Status)"></i>
+                            </div>
+                            <div class="activity-body">
+                                <span class="activity-title">
+                                    <strong>@r.SkillRequired</strong> — @r.Message
+                                    @if (!string.IsNullOrEmpty(r.AcceptedByName))
+                                    {
+                                        <span class="text-muted"> · Mentor: @r.AcceptedByName</span>
+                                    }
+                                </span>
+                                <span class="activity-time">@TimeAgo(r.CreatedAt)</span>
+                            </div>
+                            <span class="badge @BadgeClass(r.Status)">@r.Status</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+    </div>
+}
+
+@code {
+    bool isLoading = true;
+
+    int totalRequests, completedCount, pendingCount, completionRate;
+    List<HelpRequest> allRequests = new();
+
+    record SkillCount(string Skill, int Count);
+    record StatusItem(string Status, int Count, string ColorClass, string BadgeClass);
+
+    List<SkillCount> skillBreakdown = new();
+    List<StatusItem> statusBreakdown = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var r = await SessionStorage.GetAsync<int>("userId");
+                if (r.Success && r.Value > 0)
+                {
+                    bool ok = await Auth.TryRestoreSession(r.Value);
+                    if (!ok) { Nav.NavigateTo("/login"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+
+        await LoadData();
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    async Task LoadData()
+    {
+        var name = Auth.CurrentUser!.Name;
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        allRequests = await db.HelpRequests
+            .Where(r => r.LearnerName == name)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+
+        totalRequests = allRequests.Count;
+        completedCount = allRequests.Count(r => r.Status == "Completed");
+        pendingCount = allRequests.Count(r => r.Status == "Pending");
+        completionRate = totalRequests > 0
+            ? (int)Math.Round(completedCount * 100.0 / totalRequests) : 0;
+
+        skillBreakdown = allRequests
+            .GroupBy(r => r.SkillRequired)
+            .OrderByDescending(g => g.Count())
+            .Select(g => new SkillCount(g.Key, g.Count()))
+            .ToList();
+
+        statusBreakdown = new()
+        {
+            new("Completed", completedCount,       "dot-emerald", "badge badge-done"),
+            new("Accepted",  allRequests.Count(r => r.Status == "Accepted"), "dot-sky", "badge badge-active"),
+            new("Pending",   pendingCount,          "dot-violet",  "badge badge-pending"),
+            new("Rejected",  allRequests.Count(r => r.Status == "Rejected"), "dot-red", "badge badge-rejected"),
+        };
+    }
+
+    string StatusColor(string s) => s switch
+    {
+        "Completed" => "bg-emerald",
+        "Accepted" => "bg-sky",
+        "Rejected" => "bg-red",
+        _ => "bg-violet"
+    };
+    string StatusIcon(string s) => s switch
+    {
+        "Completed" => "ti-circle-check",
+        "Accepted" => "ti-user-check",
+        "Rejected" => "ti-x",
+        _ => "ti-clock"
+    };
+    string BadgeClass(string s) => s switch
+    {
+        "Completed" => "badge badge-done",
+        "Accepted" => "badge badge-active",
+        "Rejected" => "badge badge-rejected",
+        _ => "badge badge-pending"
+    };
+    string TimeAgo(DateTime dt)
+    {
+        var d = DateTime.Now - dt;
+        if (d.TotalMinutes < 60) return $"{(int)d.TotalMinutes}m ago";
+        if (d.TotalHours < 24) return $"{(int)d.TotalHours}h ago";
+        if (d.TotalDays < 7) return $"{(int)d.TotalDays}d ago";
+        return dt.ToString("MMM d");
+    }
+}

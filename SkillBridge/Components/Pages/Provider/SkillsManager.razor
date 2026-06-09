@@ -1,0 +1,271 @@
+@page "/provider/skillsmanager"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+
+@using SkillBridge.Models
+@using SkillBridge.Data
+@using Microsoft.EntityFrameworkCore
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+@if (!_loaded)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading skills…
+    </div>
+}
+else
+{
+    <div class="dashboard-page">
+
+        @* ── Header ── *@
+        <div class="page-header mb-4">
+            <h1 class="page-title">Skills Manager</h1>
+            <p class="page-sub">Manage the skills you offer tutoring for.</p>
+        </div>
+
+        @* ── Stat cards ── *@
+        <div class="stats-grid" style="grid-template-columns:repeat(2,1fr);max-width:560px;margin-bottom:28px">
+            <div class="stat-card bg-violet">
+                <i class="ti ti-certificate stat-icon"></i>
+                <div class="stat-val">@_mySkills.Count</div>
+                <div class="stat-lbl">Your Skills</div>
+                <div class="stat-sub">Currently offering</div>
+            </div>
+            <div class="stat-card bg-sky">
+                <i class="ti ti-plus stat-icon"></i>
+                <div class="stat-val">@_available.Count</div>
+                <div class="stat-lbl">Available to Add</div>
+                <div class="stat-sub">From skill library</div>
+            </div>
+        </div>
+
+        @* ── Alert ── *@
+        @if (!string.IsNullOrEmpty(_msg))
+        {
+            <div class="alert @(_msgOk ? "alert-success" : "alert-danger")"
+                 style="max-width:700px;margin-bottom:18px;display:flex;align-items:center;gap:8px">
+                <i class="ti @(_msgOk ? "ti-circle-check" : "ti-alert-circle")"></i>
+                @_msg
+            </div>
+        }
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;max-width:900px">
+
+            @* ── MY SKILLS ── *@
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+                    <h5 class="section-title" style="margin:0">
+                        <i class="ti ti-certificate" style="color:var(--violet);margin-right:6px"></i>
+                        My Skills
+                    </h5>
+                    <span style="font-size:12px;color:var(--text3)">@_mySkills.Count skill@(_mySkills.Count == 1 ? "" : "s")</span>
+                </div>
+
+                @if (_mySkills.Any())
+                {
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                        @foreach (var s in _mySkills)
+                        {
+                            <div class="activity-item" style="padding:10px 12px">
+                                <div class="activity-icon bg-violet">
+                                    <i class="ti ti-code"></i>
+                                </div>
+                                <div class="activity-body">
+                                    <span class="activity-title">@s.SkillName</span>
+                                    <span class="activity-time">@s.Category</span>
+                                </div>
+                                <button style="background:none;border:1.5px solid rgba(225,29,72,.3);
+                                    color:#e11d48;border-radius:8px;padding:5px 10px;
+                                    cursor:pointer;font-size:12px;font-weight:600;
+                                    transition:all .15s;display:flex;align-items:center;gap:4px"
+                                        @onclick="() => RemoveSkill(s)"
+                                        title="Remove @s.SkillName">
+                                    <i class="ti ti-x" style="font-size:13px"></i> Remove
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <i class="ti ti-certificate-off"></i>
+                        <p>No skills added yet.<br />Add from the library on the right.</p>
+                    </div>
+                }
+            </div>
+
+            @* ── ADD SKILLS ── *@
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+                    <h5 class="section-title" style="margin:0">
+                        <i class="ti ti-library" style="color:var(--sky,#0284C7);margin-right:6px"></i>
+                        Skill Library
+                    </h5>
+                    <span style="font-size:12px;color:var(--text3)">@_available.Count available</span>
+                </div>
+
+                @* Custom skill input *@
+                <div style="display:flex;gap:8px;margin-bottom:14px">
+                    <input class="form-control" placeholder="Add custom skill…"
+                           @bind="_customSkill" @bind:event="oninput"
+                           @onkeyup="CustomKeyUp"
+                           style="flex:1;font-size:13px" />
+                    <button class="action-btn" style="padding:8px 14px;font-size:13px;white-space:nowrap"
+                            @onclick="AddCustomSkill">
+                        <i class="ti ti-plus"></i> Add
+                    </button>
+                </div>
+
+                @if (_available.Any())
+                {
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                        @foreach (var s in _available)
+                        {
+                            <div class="activity-item" style="padding:10px 12px">
+                                <div class="activity-icon bg-emerald">
+                                    <i class="ti ti-sparkles"></i>
+                                </div>
+                                <div class="activity-body">
+                                    <span class="activity-title">@s.SkillName</span>
+                                    <span class="activity-time">@s.Category</span>
+                                </div>
+                                <button class="action-btn action-btn-outline"
+                                        style="padding:5px 12px;font-size:12px;font-weight:600"
+                                        @onclick="() => AddSkill(s)">
+                                    <i class="ti ti-plus"></i> Add
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <i class="ti ti-checks"></i>
+                        <p>You have added all available skills!</p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool _loaded = false;
+    List<Skill> _mySkills = new();
+    List<Skill> _available = new();
+    string _customSkill = "";
+    string _msg = "";
+    bool _msgOk = true;
+    int _studentId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
+        if (Auth.CurrentUser?.Role != "Tutor") { Nav.NavigateTo("/learner/dashboard"); return; }
+        _studentId = Auth.CurrentUser.Id;
+        await LoadSkills();
+        _loaded = true;
+    }
+
+    async Task LoadSkills()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        var mySkillIds = await db.StudentSkills
+            .Where(ss => ss.StudentId == _studentId)
+            .Select(ss => ss.SkillId)
+            .ToListAsync();
+
+        _mySkills = await db.Skills
+            .Where(s => mySkillIds.Contains(s.Id))
+            .OrderBy(s => s.SkillName)
+            .ToListAsync();
+
+        _available = await db.Skills
+            .Where(s => !mySkillIds.Contains(s.Id))
+            .OrderBy(s => s.SkillName)
+            .ToListAsync();
+    }
+
+    async Task AddSkill(Skill skill)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        bool exists = await db.StudentSkills
+            .AnyAsync(ss => ss.StudentId == _studentId && ss.SkillId == skill.Id);
+        if (!exists)
+        {
+            db.StudentSkills.Add(new StudentSkill { StudentId = _studentId, SkillId = skill.Id });
+            await db.SaveChangesAsync();
+        }
+        _mySkills.Add(skill);
+        _available.Remove(skill);
+        ShowMsg($"{skill.SkillName} added to your skills.", true);
+    }
+
+    async Task RemoveSkill(Skill skill)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var link = await db.StudentSkills
+            .FirstOrDefaultAsync(ss => ss.StudentId == _studentId && ss.SkillId == skill.Id);
+        if (link != null)
+        {
+            db.StudentSkills.Remove(link);
+            await db.SaveChangesAsync();
+        }
+        _mySkills.Remove(skill);
+        _available.Insert(0, skill);
+        ShowMsg($"{skill.SkillName} removed.", false);
+    }
+
+    async Task AddCustomSkill()
+    {
+        var name = _customSkill.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+
+        if (_mySkills.Any(s => s.SkillName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            ShowMsg("You already have this skill.", false);
+            return;
+        }
+
+        using var db = await DbFactory.CreateDbContextAsync();
+        var skill = await db.Skills.FirstOrDefaultAsync(
+            s => s.SkillName.ToLower() == name.ToLower());
+
+        if (skill == null)
+        {
+            skill = new Skill { SkillName = name, Category = "Other", Description = "" };
+            db.Skills.Add(skill);
+            await db.SaveChangesAsync();
+        }
+
+        bool exists = await db.StudentSkills
+            .AnyAsync(ss => ss.StudentId == _studentId && ss.SkillId == skill.Id);
+        if (!exists)
+        {
+            db.StudentSkills.Add(new StudentSkill { StudentId = _studentId, SkillId = skill.Id });
+            await db.SaveChangesAsync();
+        }
+
+        _mySkills.Add(skill);
+        _available.RemoveAll(s => s.Id == skill.Id);
+        _customSkill = "";
+        ShowMsg($"{skill.SkillName} added!", true);
+    }
+
+    async Task CustomKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddCustomSkill();
+    }
+
+    void ShowMsg(string text, bool ok)
+    {
+        _msg = text; _msgOk = ok;
+        _ = Task.Delay(3000).ContinueWith(_ => { _msg = ""; InvokeAsync(StateHasChanged); });
+    }
+}

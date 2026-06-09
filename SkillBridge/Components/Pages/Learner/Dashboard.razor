@@ -1,0 +1,335 @@
+﻿@page "/learner/dashboard"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading your dashboard…
+    </div>
+}
+else if (!Auth.IsLoggedIn)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Redirecting to login…
+    </div>
+}
+else
+{
+    <div class="dashboard-page">
+
+        <!-- Header -->
+        <div class="page-header mb-4">
+            <h1 class="page-title">Welcome back, @Auth.CurrentUser!.Name 👋</h1>
+            <p class="page-sub">Here's your learning overview for today.</p>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card bg-violet">
+                <i class="ti ti-send stat-icon"></i>
+                <div class="stat-val">@totalRequests</div>
+                <div class="stat-lbl">Requests Submitted</div>
+                <div class="stat-sub">@pendingRequests pending response</div>
+            </div>
+            <div class="stat-card bg-emerald">
+                <i class="ti ti-users stat-icon"></i>
+                <div class="stat-val">@activeMentors</div>
+                <div class="stat-lbl">Active Mentors</div>
+                <div class="stat-sub">Accepted your requests</div>
+            </div>
+            <div class="stat-card bg-sky">
+                <i class="ti ti-circle-check stat-icon"></i>
+                <div class="stat-val">@completedSessions</div>
+                <div class="stat-lbl">Completed Sessions</div>
+                <div class="stat-sub">All time</div>
+            </div>
+            <div class="stat-card bg-orange">
+                <i class="ti ti-star stat-icon"></i>
+                <div class="stat-val">@(avgRating > 0 ? avgRating.ToString("0.0") : "—")</div>
+                <div class="stat-lbl">Your Avg Rating</div>
+                <div class="stat-sub">From @ratingCount review@(ratingCount == 1 ? "" : "s")</div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="quick-actions mt-4">
+            <h5 class="section-title">Quick Actions</h5>
+            <div class="action-row">
+                <button class="action-btn" @onclick="OpenNewRequest">
+                    <i class="ti ti-plus"></i> New Request
+                </button>
+                <a href="/learner/mentors" class="action-btn action-btn-outline">
+                    <i class="ti ti-users"></i> Find Mentors
+                </a>
+                <a href="/learner/progress" class="action-btn action-btn-outline">
+                    <i class="ti ti-chart-line"></i> View Progress
+                </a>
+                <a href="/chat" class="action-btn action-btn-outline">
+                    <i class="ti ti-message"></i> Open Chat
+                </a>
+            </div>
+        </div>
+
+        <!-- New Request Modal -->
+        @if (showRequestModal)
+        {
+            <div class="modal-backdrop" @onclick="CloseModal"></div>
+            <div class="modal-box">
+                <div class="modal-header">
+                    <h4 class="modal-title"><i class="ti ti-plus"></i> Submit a New Request</h4>
+                    <button class="modal-close" @onclick="CloseModal"><i class="ti ti-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrEmpty(modalError))
+                    {
+                        <div class="alert alert-danger mb-3">@modalError</div>
+                    }
+                    @if (requestSubmitted)
+                    {
+                        <div class="alert alert-success mb-3">
+                            <i class="ti ti-circle-check"></i> Request submitted successfully!
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="form-group mb-3">
+                            <label class="form-label">Skill Needed <span class="text-danger">*</span></label>
+                            <input class="form-control" placeholder="e.g. Python, Calculus, Data Structures…"
+                                   @bind="newSkill" @bind:event="oninput" />
+                        </div>
+                        <div class="form-group mb-3">
+                            <label class="form-label">Urgency</label>
+                            <select class="form-control" @bind="newUrgency">
+                                <option value="Low">Low — no rush</option>
+                                <option value="Medium" selected>Medium — within a week</option>
+                                <option value="High">High — ASAP</option>
+                            </select>
+                        </div>
+                        <div class="form-group mb-3">
+                            <label class="form-label">Message <span class="text-danger">*</span></label>
+                            <textarea class="form-control" rows="3"
+                                      placeholder="Describe what you need help with…"
+                                      @bind="newMessage" @bind:event="oninput"></textarea>
+                        </div>
+                        <button class="action-btn w-100" @onclick="SubmitRequest" disabled="@submitting">
+                            @if (submitting)
+                            {
+                                <span class="spinner-border spinner-border-sm"></span>
+                                <span> Submitting…</span>
+                            }
+                            else
+                            {
+                                <i class="ti ti-send"></i>
+                                <span> Submit Request</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Recent Requests -->
+        <div class="activity-section mt-4">
+            <h5 class="section-title">Your Recent Requests</h5>
+            @if (recentRequests.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="ti ti-inbox"></i>
+                    <p>No requests yet. <button class="btn-link-inline" @onclick="OpenNewRequest">Submit your first one!</button></p>
+                </div>
+            }
+            else
+            {
+                <div class="activity-list">
+                    @foreach (var r in recentRequests)
+                    {
+                        <div class="activity-item">
+                            <div class="activity-icon @StatusColor(r.Status)">
+                                <i class="ti @StatusIcon(r.Status)"></i>
+                            </div>
+                            <div class="activity-body">
+                                <span class="activity-title">
+                                    <strong>@r.SkillRequired</strong> — @r.Message
+                                </span>
+                                <span class="activity-time">@TimeAgo(r.CreatedAt)</span>
+                            </div>
+                            <span class="badge @BadgeClass(r.Status)">@r.Status</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+    </div>
+}
+
+@code {
+    bool isLoading = true;
+
+    // Stats
+    int totalRequests, pendingRequests, completedSessions, activeMentors, ratingCount;
+    double avgRating;
+
+    // Recent activity
+    List<HelpRequest> recentRequests = new();
+
+    // New request modal
+    bool showRequestModal = false;
+    bool submitting = false;
+    bool requestSubmitted = false;
+    string newSkill = "", newMessage = "", newUrgency = "Medium", modalError = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var result = await SessionStorage.GetAsync<int>("userId");
+                if (result.Success && result.Value > 0)
+                {
+                    bool restored = await Auth.TryRestoreSession(result.Value);
+                    if (!restored) { Nav.NavigateTo("/login"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+
+        if (Auth.CurrentUser?.Role != "Learner")
+        {
+            Nav.NavigateTo("/provider/dashboard");
+            return;
+        }
+
+        await LoadDashboardData();
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    async Task LoadDashboardData()
+    {
+        var name = Auth.CurrentUser!.Name;
+        var studentId = Auth.CurrentUser!.Id;
+
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        var myRequests = await db.HelpRequests
+            .Where(r => r.LearnerName == name)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+
+        totalRequests = myRequests.Count;
+        pendingRequests = myRequests.Count(r => r.Status == "Pending");
+        completedSessions = myRequests.Count(r => r.Status == "Completed");
+        activeMentors = myRequests
+            .Where(r => r.Status == "Accepted" || r.Status == "Completed")
+            .Select(r => r.AcceptedByStudentId)
+            .Where(id => id.HasValue)
+            .Distinct()
+            .Count();
+
+        recentRequests = myRequests.Take(5).ToList();
+
+        var ratings = await db.Ratings
+            .Where(r => r.RatedStudentId == studentId)
+            .ToListAsync();
+        ratingCount = ratings.Count;
+        avgRating = ratings.Count > 0 ? ratings.Average(r => r.Stars) : 0;
+    }
+
+    void OpenNewRequest()
+    {
+        newSkill = ""; newMessage = ""; newUrgency = "Medium";
+        modalError = ""; requestSubmitted = false;
+        showRequestModal = true;
+    }
+
+    void CloseModal()
+    {
+        showRequestModal = false;
+        if (requestSubmitted) InvokeAsync(async () => { await LoadDashboardData(); StateHasChanged(); });
+    }
+
+    async Task SubmitRequest()
+    {
+        modalError = "";
+        if (string.IsNullOrWhiteSpace(newSkill)) { modalError = "Please enter the skill you need."; return; }
+        if (string.IsNullOrWhiteSpace(newMessage)) { modalError = "Please enter a message."; return; }
+
+        submitting = true;
+        StateHasChanged();
+
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+            db.HelpRequests.Add(new HelpRequest
+            {
+                LearnerName = Auth.CurrentUser!.Name,
+                SkillRequired = newSkill.Trim(),
+                Message = newMessage.Trim(),
+                Urgency = newUrgency,
+                Status = "Pending",
+                CreatedAt = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+            requestSubmitted = true;
+            totalRequests++;
+            pendingRequests++;
+            await LoadDashboardData();
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            submitting = false;
+            StateHasChanged();
+        }
+    }
+
+    // Helpers
+    string StatusColor(string s) => s switch
+    {
+        "Completed" => "bg-emerald",
+        "Accepted" => "bg-sky",
+        "Rejected" => "bg-red",
+        _ => "bg-violet"
+    };
+
+    string StatusIcon(string s) => s switch
+    {
+        "Completed" => "ti-circle-check",
+        "Accepted" => "ti-user-check",
+        "Rejected" => "ti-x",
+        _ => "ti-clock"
+    };
+
+    string BadgeClass(string s) => s switch
+    {
+        "Completed" => "badge badge-done",
+        "Accepted" => "badge badge-active",
+        "Rejected" => "badge badge-rejected",
+        _ => "badge badge-pending"
+    };
+
+    string TimeAgo(DateTime dt)
+    {
+        var diff = DateTime.Now - dt;
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+        return dt.ToString("MMM d");
+    }
+}

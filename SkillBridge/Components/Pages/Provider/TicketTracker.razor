@@ -1,0 +1,228 @@
+@page "/provider/tickettracker"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading tickets…
+    </div>
+}
+else
+{
+    <div class="page-header mb-4">
+        <h1 class="page-title">Ticket Tracker</h1>
+        <p class="page-sub">Manage all incoming help requests from learners.</p>
+    </div>
+    <!-- Stats -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card bg-sky">
+            <div class="stat-val">@availableCount</div>
+            <div class="stat-lbl">Available Tickets</div>
+        </div>
+        <div class="stat-card bg-violet">
+            <div class="stat-val">@pendingCount</div>
+            <div class="stat-lbl">Pending (Assigned to You)</div>
+        </div>
+        <div class="stat-card bg-emerald">
+            <div class="stat-val">@acceptedCount</div>
+            <div class="stat-lbl">Accepted</div>
+        </div>
+        <div class="stat-card bg-orange">
+            <div class="stat-val">@completedCount</div>
+            <div class="stat-lbl">Completed</div>
+        </div>
+    </div>
+    <!-- Filters -->
+    <div class="mentor-filters mb-4">
+        <button class="filter-chip @(activeFilter == "All" ? "active" : "")" @onclick='() => SetFilter("All")'>All</button>
+        <button class="filter-chip @(activeFilter == "Available" ? "active" : "")" @onclick='() => SetFilter("Available")'>Available</button>
+        <button class="filter-chip @(activeFilter == "Pending" ? "active" : "")" @onclick='() => SetFilter("Pending")'>Pending</button>
+        <button class="filter-chip @(activeFilter == "Accepted" ? "active" : "")" @onclick='() => SetFilter("Accepted")'>Accepted</button>
+        <button class="filter-chip @(activeFilter == "Completed" ? "active" : "")" @onclick='() => SetFilter("Completed")'>Completed</button>
+    </div>
+    @if (FilteredTickets.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="ti ti-ticket"></i>
+            <p>No tickets found matching your filter.</p>
+        </div>
+    }
+    else
+    {
+        <div class="activity-section">
+            <div class="activity-list">
+                @foreach (var t in FilteredTickets)
+                {
+                    <div class="activity-item">
+                        <div class="activity-icon @StatusColor(t.Status)">
+                            <i class="ti @StatusIcon(t.Status)"></i>
+                        </div>
+                        <div class="activity-body">
+                            <span class="activity-title">
+                                <strong>@t.LearnerName</strong> — <span class="skill-tag"><i class="ti ti-code"></i> @t.SkillRequired</span>
+                            </span>
+                            <div class="mt-1">
+                                <span class="text-muted small">@t.Message</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 mt-1">
+                                <span class="activity-time">@TimeAgo(t.CreatedAt)</span>
+                            </div>
+                        </div>
+                        
+                        <div class="ticket-actions">
+                            <span class="badge @BadgeClass(t.Status)">@t.Status</span>
+                            <span class="badge @UrgencyBadge(t.Urgency)">@t.Urgency</span>
+                            
+                            @if (t.Status == "Pending" && t.AcceptedByStudentId == null)
+                            {
+                                <button class="btn btn-success btn-sm" @onclick="() => AcceptTicket(t)">Accept</button>
+                            }
+                            else if (t.Status == "Pending" && t.AcceptedByStudentId == Auth.CurrentUser?.Id)
+                            {
+                                <button class="btn btn-success btn-sm" @onclick="() => AcceptTicket(t)">Accept</button>
+                                <button class="btn btn-danger btn-sm" @onclick="() => RejectTicket(t)">Reject</button>
+                            }
+                            else if (t.Status == "Accepted" && t.AcceptedByStudentId == Auth.CurrentUser?.Id)
+                            {
+                                <button class="btn btn-primary btn-sm" @onclick="() => CompleteTicket(t)">Complete</button>
+                                <button class="btn btn-ghost btn-sm" @onclick="() => RejectTicket(t)">Cancel</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+@code {
+    bool isLoading = true;
+    List<HelpRequest> allTickets = new();
+    string activeFilter = "All";
+    
+    int availableCount, pendingCount, acceptedCount, completedCount;
+    List<HelpRequest> FilteredTickets => allTickets
+        .Where(t =>
+            activeFilter == "All" ||
+            (activeFilter == "Available" && t.Status == "Pending" && t.AcceptedByStudentId == null) ||
+            (activeFilter == "Pending" && t.Status == "Pending" && t.AcceptedByStudentId != null) ||
+            t.Status == activeFilter)
+        .ToList();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var r = await SessionStorage.GetAsync<int>("userId");
+                if (r.Success && r.Value > 0)
+                {
+                    bool ok = await Auth.TryRestoreSession(r.Value);
+                    if (!ok) { Nav.NavigateTo("/login"); return; }
+                    if (Auth.CurrentUser?.Role != "Tutor") { Nav.NavigateTo("/learner/dashboard"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+        else if (Auth.CurrentUser?.Role != "Tutor")
+        {
+            Nav.NavigateTo("/learner/dashboard"); return;
+        }
+        await LoadData();
+        isLoading = false;
+        StateHasChanged();
+    }
+    async Task LoadData()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var myId = Auth.CurrentUser!.Id;
+        // Load tickets assigned to me OR unassigned pending tickets
+        allTickets = await db.HelpRequests
+            .Where(r => r.AcceptedByStudentId == myId || (r.AcceptedByStudentId == null && r.Status == "Pending"))
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+        availableCount = allTickets.Count(r => r.Status == "Pending" && r.AcceptedByStudentId == null);
+        pendingCount = allTickets.Count(r => r.Status == "Pending" && r.AcceptedByStudentId == myId);
+        acceptedCount = allTickets.Count(r => r.Status == "Accepted" && r.AcceptedByStudentId == myId);
+        completedCount = allTickets.Count(r => r.Status == "Completed" && r.AcceptedByStudentId == myId);
+    }
+    void SetFilter(string filter) => activeFilter = filter;
+    async Task AcceptTicket(HelpRequest ticket)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var req = await db.HelpRequests.FindAsync(ticket.Id);
+        if (req != null && req.Status == "Pending")
+        {
+            req.Status = "Accepted";
+            req.AcceptedByStudentId = Auth.CurrentUser!.Id;
+            req.AcceptedByName = Auth.CurrentUser.Name;
+            await db.SaveChangesAsync();
+            await LoadData();
+        }
+    }
+    async Task RejectTicket(HelpRequest ticket)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var req = await db.HelpRequests.FindAsync(ticket.Id);
+        if (req != null && (req.Status == "Pending" || req.Status == "Accepted"))
+        {
+            req.Status = "Rejected";
+            await db.SaveChangesAsync();
+            await LoadData();
+        }
+    }
+    async Task CompleteTicket(HelpRequest ticket)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var req = await db.HelpRequests.FindAsync(ticket.Id);
+        if (req != null && req.Status == "Accepted")
+        {
+            req.Status = "Completed";
+            await db.SaveChangesAsync();
+            await LoadData();
+        }
+    }
+    // UI Helpers
+    string StatusColor(string s) => s switch
+    {
+        "Completed" => "bg-emerald",
+        "Accepted" => "bg-sky",
+        "Rejected" => "bg-rose",
+        _ => "bg-violet"
+    };
+    string StatusIcon(string s) => s switch
+    {
+        "Completed" => "ti-circle-check",
+        "Accepted" => "ti-user-check",
+        "Rejected" => "ti-x",
+        _ => "ti-ticket"
+    };
+    string BadgeClass(string s) => s switch
+    {
+        "Completed" => "badge badge-done",
+        "Accepted" => "badge badge-active",
+        "Rejected" => "badge badge-rejected",
+        _ => "badge badge-pending"
+    };
+    string UrgencyBadge(string u) => u switch
+    {
+        "High" => "badge badge-rose",
+        "Medium" => "badge badge-amber",
+        _ => "badge badge-neutral"
+    };
+    string TimeAgo(DateTime dt)
+    {
+        var diff = DateTime.Now - dt;
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+        return dt.ToString("MMM d");
+    }
+}

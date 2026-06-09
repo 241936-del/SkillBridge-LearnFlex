@@ -1,0 +1,124 @@
+@page "/learner/learninghistory"
+@rendermode InteractiveServer
+@layout Layout.MainLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SkillBridge.Data
+@using SkillBridge.Models
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 p-4 text-muted">
+        <span class="spinner-border spinner-border-sm"></span> Loading your history…
+    </div>
+}
+else
+{
+    <div class="page-header mb-4">
+        <h1 class="page-title">Learning History</h1>
+        <p class="page-sub">All your past sessions and completed requests.</p>
+    </div>
+    <!-- Stats -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card bg-emerald">
+            <div class="stat-val">@historyItems.Count</div>
+            <div class="stat-lbl">Completed Sessions</div>
+        </div>
+        <div class="stat-card bg-sky">
+            <div class="stat-val">@uniqueMentors</div>
+            <div class="stat-lbl">Mentors Worked With</div>
+        </div>
+        <div class="stat-card bg-violet">
+            <div class="stat-val">@uniqueSkills</div>
+            <div class="stat-lbl">Unique Skills</div>
+        </div>
+    </div>
+    <!-- Filters -->
+    <div class="mentor-filters mb-4">
+        <button class="filter-chip @(activeSkill == "All" ? "active" : "")" @onclick='() => SetFilter("All")'>All Skills</button>
+        @foreach (var s in availableSkills)
+        {
+            <button class="filter-chip @(activeSkill == s ? "active" : "")" @onclick='() => SetFilter(s)'>@s</button>
+        }
+    </div>
+    @if (FilteredHistory.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="ti ti-history"></i>
+            <p>No history found.</p>
+        </div>
+    }
+    else
+    {
+        <div class="activity-section">
+            <div class="history-timeline">
+                @foreach (var r in FilteredHistory)
+                {
+                    <div class="history-item @(r.Status == "Completed" ? "completed" : "")">
+                        <div class="history-header">
+                            <div class="history-skill">@r.SkillRequired</div>
+                            <div class="history-date">@r.CreatedAt.ToString("MMM d, yyyy")</div>
+                        </div>
+                        <div class="history-mentor">
+                            <i class="ti ti-user"></i> @r.AcceptedByName
+                            <span class="badge @BadgeClass(r.Status) ms-2">@r.Status</span>
+                        </div>
+                        <div class="history-message">@r.Message</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+@code {
+    bool isLoading = true;
+    List<HelpRequest> historyItems = new();
+    string activeSkill = "All";
+    
+    int uniqueMentors, uniqueSkills;
+    List<string> availableSkills = new();
+    List<HelpRequest> FilteredHistory => historyItems
+        .Where(r => activeSkill == "All" || r.SkillRequired == activeSkill)
+        .ToList();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var r = await SessionStorage.GetAsync<int>("userId");
+                if (r.Success && r.Value > 0)
+                {
+                    bool ok = await Auth.TryRestoreSession(r.Value);
+                    if (!ok) { Nav.NavigateTo("/login"); return; }
+                }
+                else { Nav.NavigateTo("/login"); return; }
+            }
+            catch { Nav.NavigateTo("/login"); return; }
+        }
+        await LoadData();
+        isLoading = false;
+        StateHasChanged();
+    }
+    async Task LoadData()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var name = Auth.CurrentUser!.Name;
+        historyItems = await db.HelpRequests
+            .Where(r => r.LearnerName == name && (r.Status == "Completed" || r.Status == "Accepted"))
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+        uniqueMentors = historyItems.Where(r => !string.IsNullOrEmpty(r.AcceptedByName)).Select(r => r.AcceptedByName).Distinct().Count();
+        uniqueSkills = historyItems.Select(r => r.SkillRequired).Distinct().Count();
+        availableSkills = historyItems.Select(r => r.SkillRequired).Distinct().OrderBy(s => s).ToList();
+    }
+    void SetFilter(string filter) => activeSkill = filter;
+    string BadgeClass(string s) => s switch
+    {
+        "Completed" => "badge-done",
+        "Accepted" => "badge-active",
+        _ => "badge-neutral"
+    };
+}

@@ -24,6 +24,13 @@ namespace SkillBridge.Models
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
+        // ✅ PROFILE — nullable so existing rows are not broken
+        [StringLength(500)]
+        public string? Bio { get; set; }
+
+        [StringLength(300)]
+        public string? PhotoUrl { get; set; }
+
         // ✅ RATING
         public double Rating { get; set; } = 0;
         public int RatingCount { get; set; } = 0;

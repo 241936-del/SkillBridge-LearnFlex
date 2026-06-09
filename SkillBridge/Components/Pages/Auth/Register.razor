@@ -4,7 +4,9 @@
 
 @inject AuthService Auth
 @inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
 @using SkillBridge.Models
+
 <div class="auth-shell">
 
     <!-- Left panel -->
@@ -51,7 +53,6 @@
                 </div>
             }
 
-            <!-- Role selection -->
             <div class="form-group">
                 <label class="form-label">I want to join as</label>
                 <div class="role-grid">
@@ -155,24 +156,61 @@
 </div>
 
 @code {
-    string name = "", email = "", department = "", password = "", confirmPassword = "";
-    string role = "Learner", errorMsg = "", successMsg = "";
-    bool loading = false, showPass = false;
 
-    protected override void OnInitialized()
+    string name = "";
+    string email = "";
+    string department = "";
+    string password = "";
+    string confirmPassword = "";
+
+    string role = "Learner";
+
+    string errorMsg = "";
+    string successMsg = "";
+
+    bool loading = false;
+    bool showPass = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Auth.IsLoggedIn)
-            Nav.NavigateTo("/dashboard");
+        if (!firstRender)
+            return;
+
+        try
+        {
+            var result = await SessionStorage.GetAsync<int>("userId");
+
+            if (result.Success && result.Value > 0)
+            {
+                bool restored =
+                    await Auth.TryRestoreSession(result.Value);
+
+                if (restored)
+                    RedirectToDashboard();
+            }
+        }
+        catch
+        {
+        }
     }
 
-    async Task DoRegister()
+    private async Task DoRegister()
     {
-        errorMsg = ""; successMsg = "";
+        errorMsg = "";
+        successMsg = "";
 
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email) ||
-            string.IsNullOrWhiteSpace(department) || string.IsNullOrWhiteSpace(password))
+        if (string.IsNullOrWhiteSpace(name) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(department) ||
+            string.IsNullOrWhiteSpace(password))
         {
             errorMsg = "All fields are required.";
+            return;
+        }
+
+        if (password.Length < 6)
+        {
+            errorMsg = "Password must be at least 6 characters.";
             return;
         }
 
@@ -183,27 +221,57 @@
         }
 
         loading = true;
-        Student student = new Student
-        {
-            Name = name,
-            Email = email,
-            Department = department,
-            Role = role
-        };
 
-        (bool ok, string msg) =
-            await Auth.Register(student, password);
-        loading = false;
-
-        if (ok)
+        try
         {
-            successMsg = "Account created! Redirecting to login…";
-            await Task.Delay(1200);
-            Nav.NavigateTo("/login");
+            Student student = new Student
+            {
+                Name = name.Trim(),
+                Email = email.Trim(),
+                Department = department.Trim(),
+                Role = role
+            };
+
+            var registerResult =
+                await Auth.Register(student, password);
+
+            if (!registerResult.ok)
+            {
+                errorMsg = registerResult.msg;
+                return;
+            }
+
+            var loginResult =
+                await Auth.Login(email.Trim(), password);
+
+            if (!loginResult.ok)
+            {
+                successMsg = "Account created. Please login.";
+                Nav.NavigateTo("/login");
+                return;
+            }
+
+            await SessionStorage.SetAsync(
+                "userId",
+                loginResult.userId);
+
+            RedirectToDashboard();
         }
+        catch (Exception ex)
+        {
+            errorMsg = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void RedirectToDashboard()
+    {
+        if (role == "Tutor")
+            Nav.NavigateTo("/provider/dashboard");
         else
-        {
-            errorMsg = msg;
-        }
+            Nav.NavigateTo("/learner/dashboard");
     }
 }

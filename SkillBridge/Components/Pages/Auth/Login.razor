@@ -1,0 +1,242 @@
+﻿@page "/"
+@page "/login"
+@layout AuthLayout
+@rendermode InteractiveServer
+
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject ProtectedSessionStorage SessionStorage
+
+<div class="login-shell">
+
+    <!-- ── LEFT PANEL ── -->
+    <div class="login-left">
+        <div class="login-left-inner">
+
+            <div class="login-brand">
+                <div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#0284c7);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 4px 14px rgba(124,58,237,.5);flex-shrink:0;">
+                    <i class="ti ti-bridge"></i>
+                </div>
+                <span>SkillBridge</span>
+            </div>
+
+            <div class="login-illo">
+                <svg viewBox="0 0 340 430" fill="none" xmlns="http://www.w3.org/2000/svg">
+
+                    <!-- GO STUDY! text + underline -->
+                    <text x="174" y="52" text-anchor="middle"
+                          font-family="'Courier New',monospace"
+                          font-size="26" font-weight="900" fill="#fff" letter-spacing="3">GO STUDY!</text>
+                    <path d="M96 64 Q111 72 126 64 Q141 56 156 64 Q171 72 186 64 Q201 56 216 64 Q231 72 246 64"
+                          stroke="rgba(255,255,255,.5)" stroke-width="2.5" fill="none" stroke-linecap="round" />
+
+                    <!-- HEAD -->
+                    <circle cx="185" cy="138" r="50" fill="#1a1560" stroke="#fff" stroke-width="5.5" />
+                    <circle cx="171" cy="132" r="5.5" fill="#fff" />
+                    <circle cx="199" cy="132" r="5.5" fill="#fff" />
+                    <path d="M169 152 Q185 165 201 152" stroke="#fff" stroke-width="4.5" stroke-linecap="round" fill="none" />
+
+                    <!-- BODY -->
+                    <ellipse cx="185" cy="265" rx="52" ry="76" fill="#1a1560" stroke="#fff" stroke-width="5.5" />
+
+                    <!-- LEFT ARM raised -->
+                    <path d="M136 228 Q100 182 88 148" stroke="#fff" stroke-width="5.5" stroke-linecap="round" fill="none" />
+                    <!-- SHOE held in raised hand -->
+                    <ellipse cx="74" cy="120" rx="26" ry="10" fill="#1a1560" stroke="#fff" stroke-width="4" transform="rotate(-30 74 120)" />
+                    <path d="M52 114 Q58 94 76 92 Q92 90 96 102 Q100 114 88 120 Q74 126 52 114Z" fill="#1a1560" stroke="#fff" stroke-width="4" stroke-linejoin="round" />
+                    <path d="M52 114 Q48 107 56 100 Q62 93 72 95" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" />
+                    <line x1="68" y1="95" x2="72" y2="105" stroke="rgba(255,255,255,.7)" stroke-width="2" stroke-linecap="round" />
+                    <line x1="76" y1="92" x2="80" y2="102" stroke="rgba(255,255,255,.7)" stroke-width="2" stroke-linecap="round" />
+
+                    <!-- RIGHT ARM down -->
+                    <path d="M234 240 Q264 262 260 292" stroke="#fff" stroke-width="5.5" stroke-linecap="round" fill="none" />
+
+                    <!-- LEFT LEG + SHOE -->
+                    <path d="M162 336 L146 385" stroke="#fff" stroke-width="5.5" stroke-linecap="round" />
+                    <ellipse cx="133" cy="393" rx="24" ry="10" fill="#1a1560" stroke="#fff" stroke-width="4.5" transform="rotate(-15 133 393)" />
+                    <path d="M112 396 Q133 403 154 396" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-linecap="round" />
+
+                    <!-- RIGHT LEG + SHOE -->
+                    <path d="M208 336 L224 385" stroke="#fff" stroke-width="5.5" stroke-linecap="round" />
+                    <ellipse cx="237" cy="393" rx="24" ry="10" fill="#1a1560" stroke="#fff" stroke-width="4.5" transform="rotate(15 237 393)" />
+                    <path d="M216 396 Q237 403 258 396" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-linecap="round" />
+
+                    <!-- Decorative dots + sparkles -->
+                    <circle cx="50" cy="75" r="5" fill="rgba(255,255,255,.28)" />
+                    <circle cx="305" cy="105" r="7" fill="rgba(255,255,255,.18)" />
+                    <circle cx="318" cy="318" r="4" fill="rgba(255,255,255,.22)" />
+                    <circle cx="38" cy="345" r="6" fill="rgba(255,255,255,.18)" />
+                    <text x="46" y="210" font-size="18" fill="rgba(255,255,255,.3)">✦</text>
+                    <text x="292" y="230" font-size="14" fill="rgba(255,255,255,.25)">✦</text>
+
+                </svg>
+            </div>
+
+            <div class="login-tagline">
+                <h2>Connect. Learn. Grow.</h2>
+                <p>Your peer-learning community is waiting.</p>
+            </div>
+
+            <div class="login-feat-row">
+                <div class="login-feat"><i class="ti ti-users"></i> Find tutors</div>
+                <div class="login-feat"><i class="ti ti-message-circle"></i> Live chat</div>
+                <div class="login-feat"><i class="ti ti-star"></i> Rate sessions</div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ── RIGHT PANEL ── -->
+    <div class="login-right">
+        <div class="login-form-wrap">
+
+            <div class="login-form-head">
+                <h1>Welcome back <span class="wave">👋</span></h1>
+                <p>Sign in to your SkillBridge account</p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMsg))
+            {
+                <div class="login-alert login-alert-error">
+                    <i class="ti ti-alert-circle"></i> @errorMsg
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(successMsg))
+            {
+                <div class="login-alert login-alert-success">
+                    <i class="ti ti-circle-check"></i> @successMsg
+                </div>
+            }
+
+            <div class="lf-group">
+                <label>Email Address</label>
+                <div class="lf-input-wrap">
+                    <i class="ti ti-mail lf-icon"></i>
+                    <input type="email" placeholder="you@university.edu"
+                           @bind="email" @bind:event="oninput"
+                           @onkeydown="OnKeyDown" />
+                </div>
+            </div>
+
+            <div class="lf-group">
+                <label>Password</label>
+                <div class="lf-input-wrap">
+                    <i class="ti ti-lock lf-icon"></i>
+                    <input type="@(showPass ? "text" : "password")"
+                           placeholder="Enter your password"
+                           @bind="password" @bind:event="oninput"
+                           @onkeydown="OnKeyDown" />
+                    <i class="ti @(showPass ? "ti-eye-off" : "ti-eye") lf-eye"
+                       @onclick="() => showPass = !showPass"></i>
+                </div>
+            </div>
+
+            <!-- ✅ FIX 1: type="button" prevents any accidental form-submit behaviour -->
+            <button type="button" class="lf-submit" @onclick="DoLogin" disabled="@loading">
+                @if (loading)
+                {
+                    <span class="lf-spinner"></span>
+                    <span>Signing in…</span>
+                }
+                else
+                {
+                    <i class="ti ti-login"></i>
+                    <span>Sign In</span>
+                }
+            </button>
+
+            <!-- ✅ FIX 2: Replaced <p> wrapping a <button> with a <div>.
+                 A <button> inside a <p> is invalid HTML — browsers auto-close
+                 the <p> before the button, which breaks Blazor's event wiring. -->
+            <div class="lf-switch">
+                <span>Don't have an account?</span>
+                <button type="button" @onclick="GoToRegister">Create one</button>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+@code {
+    string email = "", password = "", errorMsg = "", successMsg = "";
+    bool loading = false, showPass = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var r = await SessionStorage.GetAsync<int>("userId");
+            if (r.Success && r.Value > 0)
+            {
+                bool restored = await Auth.TryRestoreSession(r.Value);
+                if (restored) { RedirectToDashboard(); return; }
+            }
+        }
+        catch { }
+    }
+
+    async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await DoLogin();
+    }
+
+    // ✅ FIX 3: Extracted navigation into its own method so the lambda
+    //    is not capturing a stale delegate reference at render time.
+    void GoToRegister()
+    {
+        Nav.NavigateTo("/register");
+    }
+
+    async Task DoLogin()
+    {
+        errorMsg = "";
+        successMsg = "";
+
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMsg = "Please enter your email and password.";
+            return;
+        }
+
+        loading = true;
+        StateHasChanged();
+
+        var (ok, msg, userId) = await Auth.Login(email.Trim(), password);
+        loading = false;
+
+        if (ok)
+        {
+            await SessionStorage.SetAsync("userId", userId);
+            await Auth.TryRestoreSession(userId);
+            successMsg = "Welcome! Redirecting…";
+            StateHasChanged();
+            await Task.Delay(500);
+            RedirectToDashboard();
+        }
+        else
+        {
+            errorMsg = msg;
+            StateHasChanged();
+        }
+    }
+
+        void RedirectToDashboard()
+    {
+        var role = Auth.CurrentUser?.Role?.Trim().ToLower() ?? "";
+
+        if (role == "tutor")
+        {
+            Nav.NavigateTo("/provider/dashboard");
+        }
+        else if (role == "learner")
+        {
+            Nav.NavigateTo("/learner/dashboard");
+        }
+        else
+        {
+            Nav.NavigateTo("/role-selection");
+        }
+    }
+}
